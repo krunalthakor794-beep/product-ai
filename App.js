@@ -1,6 +1,8 @@
 import React, { useState } from "react";
-import { SafeAreaView, ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet } from "react-native";
+import { SafeAreaView, ScrollView, View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet } from "react-native";
 import { StatusBar } from "expo-status-bar";
+
+const API_URL = "https://product-ai-8hw8.onrender.com/api/analyze";
 
 export default function App() {
   const [language, setLanguage] = useState("hi");
@@ -9,12 +11,43 @@ export default function App() {
   const [cost, setCost] = useState("");
   const [audience, setAudience] = useState("");
   const [report, setReport] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState("");
+  const [error, setError] = useState("");
   const hi = language === "hi";
   const t = (h, e) => hi ? h : e;
 
-  function analyze() {
-    if (!product.trim() || !price.trim() || !cost.trim()) return;
+  async function analyze() {
+    if (!product.trim() || !price.trim() || !cost.trim()) {
+      setError(t("कृपया प्रोडक्ट का नाम, बेचने की कीमत और लागत भरें।", "Please enter product name, selling price and cost."));
+      return;
+    }
+    const sellingPrice = Number(price);
+    const unitCost = Number(cost);
+    if (!Number.isFinite(sellingPrice) || sellingPrice <= 0 || !Number.isFinite(unitCost) || unitCost < 0) {
+      setError(t("कीमत और लागत सही संख्या में भरें।", "Enter a valid selling price and cost."));
+      return;
+    }
+
     setReport(true);
+    setLoading(true);
+    setError("");
+    setAiAnalysis("");
+    try {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product: product.trim(), price: sellingPrice, cost: unitCost, audience: audience.trim() })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || data.details || "Analysis request failed.");
+      if (!data.analysis) throw new Error("AI returned an empty analysis.");
+      setAiAnalysis(data.analysis);
+    } catch (err) {
+      setError(t("AI विश्लेषण अभी नहीं मिल पाया: ", "AI analysis could not be loaded: ") + (err.message || "Network error"));
+    } finally {
+      setLoading(false);
+    }
   }
 
   const selling = Number(price) || 0;
@@ -38,7 +71,7 @@ export default function App() {
 
         <View style={s.hero}>
           <Text style={s.heroTitle}>{t("अपना अगला Winning Product खोजें", "Find Your Next Winning Product")}</Text>
-          <Text style={s.heroText}>{t("प्रोडक्ट की जानकारी डालें और अपना शुरुआती बिज़नेस रिपोर्ट देखें।", "Enter product details to get a starter business report.")}</Text>
+          <Text style={s.heroText}>{t("प्रोडक्ट की जानकारी डालें और Gemini AI से शुरुआती बिज़नेस विश्लेषण पाएं।", "Enter product details and get a preliminary business analysis from Gemini AI.")}</Text>
         </View>
 
         <View style={s.card}>
@@ -50,10 +83,11 @@ export default function App() {
           <TextInput value={cost} onChangeText={setCost} keyboardType="numeric" placeholder="500" style={s.input} />
           <Text style={s.label}>{t("Target ग्राहक (वैकल्पिक)", "Target audience (optional)")}</Text>
           <TextInput value={audience} onChangeText={setAudience} placeholder={t("जैसे: कॉलेज स्टूडेंट", "e.g. College students")} style={s.input} />
-          <TouchableOpacity style={s.primary} onPress={analyze}>
-            <Text style={s.primaryText}>{t("रिपोर्ट बनाएं", "Generate report")}</Text>
+          <TouchableOpacity style={[s.primary, loading && s.primaryDisabled]} onPress={analyze} disabled={loading}>
+            {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.primaryText}>{t("AI रिपोर्ट बनाएं", "Generate AI report")}</Text>}
           </TouchableOpacity>
-          <Text style={s.note}>{t("ध्यान दें: यह शुरुआती डेमो अनुमान है, लाइव मार्केट डेटा या AI विश्लेषण नहीं।", "Note: This is a starter demo estimate, not live market data or AI analysis.")}</Text>
+          <Text style={s.note}>{t("AI रिपोर्ट शुरुआती सुझाव देगी। यह लाइव मार्केट सर्वे या सत्यापित ग्राहक डेटा नहीं है।", "AI provides preliminary suggestions, not a live market survey or verified customer data.")}</Text>
+          {error ? <Text style={s.error}>{error}</Text> : null}
         </View>
 
         {report && <View style={s.card}>
@@ -66,6 +100,17 @@ export default function App() {
           <Text style={s.body}>{t("अगला कदम: अपने ग्राहक से बात करें, प्रतिस्पर्धियों की कीमत जाँचें और छोटे बैच से टेस्ट करें।", "Next: interview customers, compare competitor prices, and test with a small batch.")}</Text>
           {audience ? <Text style={s.body}>{t("Target ग्राहक: ", "Target audience: ")}{audience}</Text> : null}
           <Text style={s.disclaimer}>{t("यह लाभ अनुमान अन्य खर्चों, टैक्स, डिलीवरी और रिटर्न से पहले है।", "This estimate excludes other expenses, tax, delivery and returns.")}</Text>
+          <View style={s.aiPanel}>
+            <Text style={s.sectionTitle}>{t("Gemini AI प्रोडक्ट विश्लेषण", "Gemini AI Product Analysis")}</Text>
+            {loading ? (
+              <View style={s.loadingRow}><ActivityIndicator color="#1767D2" /><Text style={s.body}>{t("AI आपकी जानकारी का विश्लेषण कर रहा है…", "AI is analyzing your product…")}</Text></View>
+            ) : aiAnalysis ? (
+              <Text selectable style={s.aiText}>{aiAnalysis}</Text>
+            ) : (
+              <Text style={s.body}>{t("AI रिपोर्ट उपलब्ध होने पर यहाँ दिखाई देगी।", "Your AI report will appear here when available.")}</Text>
+            )}
+            <Text style={s.disclaimer}>{t("यह AI-जनरेटेड प्रारंभिक विश्लेषण है, सत्यापित मार्केट रिसर्च नहीं।", "This is AI-generated preliminary analysis, not verified market research.")}</Text>
+          </View>
         </View>}
 
         <View style={s.footer}>
@@ -91,9 +136,11 @@ const s = StyleSheet.create({
   card: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 17, marginBottom: 16, elevation: 2 },
   label: { color: "#334155", fontWeight: "700", marginBottom: 7, marginTop: 10 },
   input: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#DCE3ED", borderRadius: 10, padding: 13, color: "#172033" },
-  primary: { backgroundColor: "#1767D2", borderRadius: 11, padding: 15, alignItems: "center", marginTop: 18 },
+  primary: { backgroundColor: "#1767D2", borderRadius: 11, padding: 15, alignItems: "center", justifyContent: "center", marginTop: 18, minHeight: 50 },
+  primaryDisabled: { opacity: 0.7 },
   primaryText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
   note: { color: "#8491A5", fontSize: 11, lineHeight: 16, marginTop: 12 },
+  error: { color: "#B42318", fontSize: 13, lineHeight: 19, marginTop: 12 },
   sectionTitle: { fontSize: 19, color: "#173B73", fontWeight: "800", marginBottom: 10 },
   productName: { fontSize: 17, fontWeight: "700", color: "#1E293B", marginBottom: 14 },
   metricRow: { flexDirection: "row", gap: 10 },
@@ -101,7 +148,10 @@ const s = StyleSheet.create({
   metricValue: { color: "#1767D2", fontSize: 22, fontWeight: "900" },
   metricLabel: { color: "#64748B", fontSize: 11, marginTop: 4 },
   body: { color: "#475569", lineHeight: 21, marginTop: 13 },
-  disclaimer: { color: "#94A3B8", fontSize: 11, marginTop: 12 },
+  disclaimer: { color: "#94A3B8", fontSize: 11, lineHeight: 16, marginTop: 12 },
+  aiPanel: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#DCE7F5", borderRadius: 13, padding: 14, marginTop: 18 },
+  aiText: { color: "#334155", fontSize: 14, lineHeight: 22 },
+  loadingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   footer: { alignItems: "center", padding: 10 },
   footerText: { color: "#8491A5", fontSize: 11, marginTop: 4 }
 });
