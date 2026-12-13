@@ -2,7 +2,7 @@ import http from "node:http";
 
 const PORT = process.env.PORT || 10000;
 const API_KEY = process.env.GEMINI_API_KEY;
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const ALLOWED_ORIGINS = new Set([
   "https://product-ai-1.onrender.com",
   "https://product-ai-8hw8.onrender.com",
