@@ -40,7 +40,7 @@ export default function App() {
         body: JSON.stringify({ product: product.trim(), price: sellingPrice, cost: unitCost, audience: audience.trim() })
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || data.details || "Analysis request failed.");
+      if (!response.ok) throw new Error(data.details ? `${data.error || "Gemini error"}: ${data.details}` : data.error || "Analysis request failed.");
       if (!data.analysis) throw new Error("AI returned an empty analysis.");
       setAiAnalysis(data.analysis);
     } catch (err) {
