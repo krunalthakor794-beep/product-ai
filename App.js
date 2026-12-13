@@ -15,6 +15,7 @@ export default function App() {
   const [aiAnalysis, setAiAnalysis] = useState("");
   const [marketSources, setMarketSources] = useState([]);
   const [searchQueries, setSearchQueries] = useState([]);
+  const [searchSuggestions, setSearchSuggestions] = useState([]);
   const [error, setError] = useState("");
   const hi = language === "hi";
   const t = (h, e) => hi ? h : e;
@@ -37,6 +38,7 @@ export default function App() {
     setAiAnalysis("");
     setMarketSources([]);
     setSearchQueries([]);
+    setSearchSuggestions([]);
     try {
       const response = await fetch(API_URL, {
         method: "POST",
@@ -49,6 +51,7 @@ export default function App() {
       setAiAnalysis(data.analysis);
       setMarketSources(Array.isArray(data.sources) ? data.sources : []);
       setSearchQueries(Array.isArray(data.searchQueries) ? data.searchQueries : []);
+      setSearchSuggestions(Array.isArray(data.searchSuggestions) ? data.searchSuggestions : []);
     } catch (err) {
       setError(t("AI विश्लेषण अभी नहीं मिल पाया: ", "AI analysis could not be loaded: ") + (err.message || "Network error"));
     } finally {
@@ -127,6 +130,16 @@ export default function App() {
               </View>
             ) : !loading && aiAnalysis ? (
               <Text style={s.disclaimer}>{t("इस बार Gemini से कोई सत्यापित वेब स्रोत नहीं मिला। कीमत/दावे को जाँचें।", "No verifiable web sources were returned this time. Check prices and claims independently.")}</Text>
+            ) : null}
+            {searchSuggestions.length > 0 ? (
+              <View style={s.sourcesPanel}>
+                <Text style={s.sourcesTitle}>{t("Google Search सुझाव", "Google Search suggestions")}</Text>
+                {searchSuggestions.map((item, index) => (
+                  <TouchableOpacity key={item.url || index} onPress={() => item.url && Linking.openURL(item.url)} style={s.sourceLink}>
+                    <Text style={s.sourceText}>{item.title}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             ) : null}
             {searchQueries.length > 0 ? (
               <Text style={s.disclaimer}>{t("Google पर खोजे गए विषय: ", "Google searches used: ")}{searchQueries.join(" · ")}</Text>
