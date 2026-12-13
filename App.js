@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { SafeAreaView, ScrollView, View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet } from "react-native";
+import { SafeAreaView, ScrollView, View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, Linking } from "react-native";
 import { StatusBar } from "expo-status-bar";
 
 const API_URL = "https://product-ai-8hw8.onrender.com/api/analyze";
@@ -13,6 +13,8 @@ export default function App() {
   const [report, setReport] = useState(false);
   const [loading, setLoading] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState("");
+  const [marketSources, setMarketSources] = useState([]);
+  const [searchQueries, setSearchQueries] = useState([]);
   const [error, setError] = useState("");
   const hi = language === "hi";
   const t = (h, e) => hi ? h : e;
@@ -33,6 +35,8 @@ export default function App() {
     setLoading(true);
     setError("");
     setAiAnalysis("");
+    setMarketSources([]);
+    setSearchQueries([]);
     try {
       const response = await fetch(API_URL, {
         method: "POST",
@@ -43,6 +47,8 @@ export default function App() {
       if (!response.ok) throw new Error(data.details ? `${data.error || "Gemini error"}: ${data.details}` : data.error || "Analysis request failed.");
       if (!data.analysis) throw new Error("AI returned an empty analysis.");
       setAiAnalysis(data.analysis);
+      setMarketSources(Array.isArray(data.sources) ? data.sources : []);
+      setSearchQueries(Array.isArray(data.searchQueries) ? data.searchQueries : []);
     } catch (err) {
       setError(t("AI विश्लेषण अभी नहीं मिल पाया: ", "AI analysis could not be loaded: ") + (err.message || "Network error"));
     } finally {
@@ -109,7 +115,23 @@ export default function App() {
             ) : (
               <Text style={s.body}>{t("AI रिपोर्ट उपलब्ध होने पर यहाँ दिखाई देगी।", "Your AI report will appear here when available.")}</Text>
             )}
-            <Text style={s.disclaimer}>{t("यह AI-जनरेटेड प्रारंभिक विश्लेषण है, सत्यापित मार्केट रिसर्च नहीं।", "This is AI-generated preliminary analysis, not verified market research.")}</Text>
+            {marketSources.length > 0 ? (
+              <View style={s.sourcesPanel}>
+                <Text style={s.sourcesTitle}>{t("वेब रिसर्च के स्रोत", "Web research sources")}</Text>
+                {marketSources.map((source, index) => (
+                  <TouchableOpacity key={source.url || index} onPress={() => source.url && Linking.openURL(source.url)} style={s.sourceLink}>
+                    <Text style={s.sourceText}>{index + 1}. {source.title || source.url}</Text>
+                    <Text style={s.sourceUrl}>{source.url}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : !loading && aiAnalysis ? (
+              <Text style={s.disclaimer}>{t("इस बार Gemini से कोई सत्यापित वेब स्रोत नहीं मिला। कीमत/दावे को जाँचें।", "No verifiable web sources were returned this time. Check prices and claims independently.")}</Text>
+            ) : null}
+            {searchQueries.length > 0 ? (
+              <Text style={s.disclaimer}>{t("Google पर खोजे गए विषय: ", "Google searches used: ")}{searchQueries.join(" · ")}</Text>
+            ) : null}
+            <Text style={s.disclaimer}>{t("यह वेब-आधारित डेस्क रिसर्च है, स्थानीय ग्राहक मांग का प्रमाण नहीं।", "This is web-based desk research, not proof of local customer demand.")}</Text>
           </View>
         </View>}
 
@@ -151,6 +173,11 @@ const s = StyleSheet.create({
   disclaimer: { color: "#94A3B8", fontSize: 11, lineHeight: 16, marginTop: 12 },
   aiPanel: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#DCE7F5", borderRadius: 13, padding: 14, marginTop: 18 },
   aiText: { color: "#334155", fontSize: 14, lineHeight: 22 },
+  sourcesPanel: { marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#DCE7F5" },
+  sourcesTitle: { color: "#173B73", fontWeight: "800", marginBottom: 8 },
+  sourceLink: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#E8EEF6" },
+  sourceText: { color: "#1767D2", fontSize: 13, fontWeight: "700" },
+  sourceUrl: { color: "#8491A5", fontSize: 10, marginTop: 3 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   footer: { alignItems: "center", padding: 10 },
   footerText: { color: "#8491A5", fontSize: 11, marginTop: 4 }
