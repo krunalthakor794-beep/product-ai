@@ -86,7 +86,11 @@ Rules: Never invent prices, ratings, review counts, demand, sales, survey result
     const grounding = candidate?.groundingMetadata || {};
     const sources = (grounding.groundingChunks || []).map(chunk => chunk.web).filter(web => web?.uri).map(web => ({ title: web.title || web.uri, url: web.uri })).filter((source, index, list) => list.findIndex(item => item.url === source.url) === index).slice(0, 10);
     const searchQueries = Array.isArray(grounding.webSearchQueries) ? grounding.webSearchQueries : [];
-    return send(req, res, 200, { analysis, source: "Gemini AI + Google Search", verifiedMarketData: false, researchMode: "web-grounded", sources, searchQueries, searchSuggestionsHtml: grounding.searchEntryPoint?.renderedContent || null });
+    const suggestionsHtml = grounding.searchEntryPoint?.renderedContent || "";
+    const searchSuggestions = [...suggestionsHtml.matchAll(/<a\\b[^>]*href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/gi)]
+      .map(match => ({ url: match[1], title: match[2].replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").trim() }))
+      .filter(item => item.url && item.title).slice(0, 8);
+    return send(req, res, 200, { analysis, source: "Gemini AI + Google Search", verifiedMarketData: false, researchMode: "web-grounded", sources, searchQueries, searchSuggestions });
   } catch (error) {
     return send(req, res, 400, { error: "Could not process the analysis request.", details: error.message });
   }
