@@ -25,7 +25,7 @@ const send = (req, res, status, data) => {
 };
 
 const server = http.createServer(async (req, res) => {
-  const pathname = new URL(req.url || "/", "http://localhost").pathname.replace(/\\/+$/, "") || "/";
+  const pathname = new URL(req.url || "/", "http://localhost").pathname.replace(/\/+$/, "") || "/";
   if (req.method === "OPTIONS") return send(req, res, 204, {});
   if (req.method === "GET" && (pathname === "/health" || pathname === "/")) {
     return send(req, res, 200, { ok: true, service: "PRODUCT AI Backend", geminiConfigured: Boolean(API_KEY) });
