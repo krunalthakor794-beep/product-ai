@@ -25,11 +25,12 @@ const send = (req, res, status, data) => {
 };
 
 const server = http.createServer(async (req, res) => {
+  const pathname = new URL(req.url || "/", "http://localhost").pathname.replace(/\\/+$/, "") || "/";
   if (req.method === "OPTIONS") return send(req, res, 204, {});
-  if (req.method === "GET" && req.url === "/health") {
+  if (req.method === "GET" && (pathname === "/health" || pathname === "/")) {
     return send(req, res, 200, { ok: true, service: "PRODUCT AI Backend", geminiConfigured: Boolean(API_KEY) });
   }
-  if (req.method !== "POST" || req.url !== "/api/analyze") {
+  if (req.method !== "POST" || pathname !== "/api/analyze") {
     return send(req, res, 404, { error: "Not found" });
   }
   if (!API_KEY) return send(req, res, 503, { error: "Gemini API is not configured on the server." });
