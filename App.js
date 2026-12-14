@@ -134,6 +134,7 @@ export default function App() {
             {marketSources.length > 0 ? (
               <View style={s.sourcesPanel}>
                 <Text style={s.sourcesTitle}>{t("वेब रिसर्च के स्रोत", "Web research sources")}</Text>
+                <Text style={s.disclaimer}>{t("स्रोत श्रेणी वेबसाइट के डोमेन के आधार पर है; यह गुणवत्ता या दावे की सत्यता की गारंटी नहीं है। तारीख न मिले तो ताज़गी की पुष्टि नहीं की जा सकती।", "Source category is based on the website domain; it does not guarantee source quality or claim accuracy. If no date is available, freshness cannot be confirmed.")}</Text>
                 {marketSources.map((source, index) => (
                   <TouchableOpacity key={source.url || index} onPress={() => source.url && Linking.openURL(source.url)} style={s.sourceLink}>
                     <Text style={s.sourceText}>{index + 1}. {source.title || source.url}</Text>
