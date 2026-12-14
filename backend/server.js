@@ -66,6 +66,14 @@ const buildSafeReport = ({ name, price, cost, audience }) => {
   ].join("\n");
 };
 
+const getSourceType = hostname => {
+  const host = hostname.toLowerCase().replace(/^www\\./, "");
+  if (/(mi\\.com|boat-lifestyle\\.com|amazfit\\.com|noise\\.store|fireboltt\\.com|samsung\\.com|apple\\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
+  if (/(amazon\\.|flipkart\\.|croma\\.com|reliancedigital\\.in|vijaysales\\.com)$/.test(host)) return "रिटेलर वेबसाइट";
+  if (/(reuters\\.com|economictimes\\.com|livemint\\.com|business-standard\\.com|gadgets360\\.com|91mobiles\\.com|indianexpress\\.com|timesofindia\\.indiatimes\\.com)$/.test(host)) return "समाचार / टेक प्रकाशन";
+  return "अन्य वेबसाइट";
+};
+
 const extractSearchSources = message => {
   const executed = Array.isArray(message?.executed_tools) ? message.executed_tools : [];
   const found = [];
@@ -74,8 +82,23 @@ const extractSearchSources = message => {
     const searchResults = Array.isArray(tool?.search_results?.results) ? tool.search_results.results : [];
     for (const item of [...browserResults, ...searchResults]) {
       const url = String(item?.url || '').trim();
-      if (!/^https?:\/\//i.test(url)) continue;
-      found.push({ title: String(item?.title || url).trim().slice(0, 240), url, snippet: String(item?.content || '').trim().slice(0, 900) });
+      if (!/^https?:\\/\\//i.test(url)) continue;
+      let hostname = "";
+      try { hostname = new URL(url).hostname.replace(/^www\\./, ""); } catch { continue; }
+      const rawDate = item?.published_date || item?.published_at || item?.date || item?.last_updated || item?.updated_at || null;
+      const parsedDate = rawDate ? new Date(rawDate) : null;
+      const validDate = parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+      const ageDays = validDate ? Math.max(0, Math.floor((Date.now() - new Date(validDate).getTime()) / 86400000)) : null;
+      const freshness = ageDays === null ? "तारीख उपलब्ध नहीं" : ageDays <= 180 ? "पिछले 6 महीनों में" : "6 महीने से पुराना";
+      found.push({
+        title: String(item?.title || url).trim().slice(0, 240),
+        url,
+        domain: hostname,
+        sourceType: getSourceType(hostname),
+        publishedDate: validDate,
+        freshness,
+        snippet: String(item?.content || item?.snippet || '').trim().slice(0, 900)
+      });
     }
   }
   const unique = [];
@@ -127,7 +150,7 @@ Target customer: ${audience}
 IMPORTANT EVIDENCE RULES:
 - Never invent product specifications, screen size, sensors, materials, warranty, features, brands, competitor models, prices, ratings, review counts, review themes, demand, sales, market size, survey results, or citations.
 - The user has NOT supplied the product's specifications. Do not assume that every product named "smart watch" has AMOLED, SpO2, Bluetooth calling, IP rating, sports modes, or any other feature. Say specifications were not provided and ask the user to add them if needed.
-- Use only the actual Browser Search results retrieved during this request. The server will pass retrieved page titles, URLs, and snippets to the app. Never invent a source, URL, price, specification, rating, review, market share, or demand claim.
+- Use only the actual Browser Search results retrieved during this request. The server will pass retrieved page titles, URLs, snippets, and available publication dates to the app. Never guess or infer a publication date; if no date is supplied, say date is unavailable. Never invent a source, URL, price, specification, rating, review, market share, or demand claim.
 - Never fabricate citation markers such as [1], 【1†L7-L9】, page lines, source names, or URLs. A model-generated citation-looking string is not evidence.
 - Clearly distinguish sourced facts from hypotheses. Do not describe general assumptions as growing demand or market opportunity facts.
 - Do not prescribe numerical interview counts, test durations, prototype quantities, launch batch sizes, pre-order targets, conversion rates, validation budgets, or minimum margin thresholds unless the user supplied a basis for them. Give non-numeric steps and explain that any quantities/timing depend on budget, supplier MOQ, and product details.
