@@ -66,6 +66,29 @@ const buildSafeReport = ({ name, price, cost, audience }) => {
   ].join("\n");
 };
 
+const extractSearchSources = message => {
+  const executed = Array.isArray(message?.executed_tools) ? message.executed_tools : [];
+  const found = [];
+  for (const tool of executed) {
+    const browserResults = Array.isArray(tool?.browser_results) ? tool.browser_results : [];
+    const searchResults = Array.isArray(tool?.search_results?.results) ? tool.search_results.results : [];
+    for (const item of [...browserResults, ...searchResults]) {
+      const url = String(item?.url || '').trim();
+      if (!/^https?:\/\//i.test(url)) continue;
+      found.push({ title: String(item?.title || url).trim().slice(0, 240), url, snippet: String(item?.content || '').trim().slice(0, 900) });
+    }
+  }
+  const unique = [];
+  const seen = new Set();
+  for (const source of found) {
+    if (seen.has(source.url)) continue;
+    seen.add(source.url);
+    unique.push(source);
+    if (unique.length >= 8) break;
+  }
+  return unique;
+};
+
 const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url || "/", "http://localhost").pathname.replace(/\/+$/, "") || "/";
   if (req.method === "OPTIONS") return send(req, res, 204, {});
@@ -111,16 +134,9 @@ IMPORTANT EVIDENCE RULES:
 - Do not recommend a fixed launch or pilot quantity (including 50–100 units). Only discuss quantity after knowing supplier MOQ, available test budget, and affordable downside.
 - Ask for honest and unbiased feedback. Never encourage manipulating, buying, or selectively soliciting positive/star ratings.
 
-Write the report in simple Hindi with these sections:
-1. वित्तीय गणना: gross difference = selling price minus unit cost; gross margin = gross difference divided by selling price × 100. For these inputs calculate ₹${price - cost} and the exact rounded percentage. Explicitly say this is before shipping, ads, taxes, payment fees, returns, warranty, and overhead; do not call it net profit.
-2. उत्पाद की स्थिति: give only cautious hypotheses based on the product name and the user's stated target customer. Do not invent product features.
-3. प्रतियोगी तुलना: list up to 3-5 competitors only if exact verifiable source details were returned; include source name and URL for every row. Otherwise say evidence is insufficient.
-4. ग्राहक समीक्षा: summarize only reviews actually found in verifiable sources; otherwise say review evidence is insufficient.
-5. अवसर और जोखिम: separate sourced facts from hypotheses and clearly label both.
-6. कम-लागत सत्यापन: practical steps without fabricated prices, timeframes, or sample quantities. Explain that quantities depend on the user's budget and supplier MOQ.
-7. सतर्क लॉन्च सिफारिश: recommend customer interviews and a small reversible test only after evidence; do not suggest arbitrary thresholds.
+Search the web for India-specific market context and real competing products relevant to the user's product and price range. Prefer official brand/manufacturer pages for specifications and listed prices, and credible market-research publishers for market-level trends. Search for review evidence only from identifiable retailer/review pages; do not claim reviews were checked if none were retrieved.
 
-End with: "यह वेब-आधारित डेस्क रिसर्च है, स्थानीय ग्राहक मांग का प्रमाण नहीं।" If no source URLs are available from the search tool, clearly state that the report contains no verifiable source links and must not be treated as verified market research.`
+Return ONLY a concise Hindi market-research addendum with these headings: **बाजार के संकेत**, **प्रतियोगी उत्पाद**, **ग्राहक समीक्षा के प्रमाण**, **लक्षित ग्राहक से जुड़ी परिकल्पना**. Include only claims supported by pages actually retrieved. For each competitor, state its brand/model and listed price only when explicitly shown in a retrieved page; otherwise omit the price. Do not repeat financial calculations or make a final launch recommendation. Mention when evidence is unavailable. Cite claims using the browser's citation format where available. Do not invent citations or URLs.
 
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -136,6 +152,7 @@ End with: "यह वेब-आधारित डेस्क रिसर्�
         reasoning_effort: "low",
         tool_choice: "required",
         tools: [{ type: "browser_search" }],
+        search_settings: { country: "India" },
         stream: false
       })
     });
@@ -143,16 +160,23 @@ End with: "यह वेब-आधारित डेस्क रिसर्�
     if (!response.ok) {
       return send(req, res, 502, { error: "Groq request failed.", details: result.error?.message || "Unknown provider error" });
     }
-    const rawAnalysis = result.choices?.[0]?.message?.content?.trim();
-    if (!rawAnalysis) return send(req, res, 502, { error: "Groq returned an empty response." });
+    const message = result.choices?.[0]?.message;
+    const marketResearch = message?.content?.trim() || "";
+    if (!marketResearch) return send(req, res, 502, { error: "Groq returned an empty response." });
+    const sources = extractSearchSources(message);
     const analysis = buildSafeReport({ name, price, cost, audience: audienceInput });
+    const researchNote = sources.length
+      ? "वेब खोज से कुछ स्रोत मिले हैं। नीचे दिए गए स्रोतों के आधार पर बाजार संकेत देखें; यह स्थानीय ग्राहक मांग का प्रमाण नहीं है।"
+      : "इस बार खोज से उपयोगी स्रोत URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमतों या बाजार के दावों को सत्यापित नहीं माना गया है।";
 
     return send(req, res, 200, {
       analysis,
-      source: "Groq AI",
+      marketResearch,
+      researchNote,
+      source: "Groq AI + Browser Search",
       verifiedMarketData: false,
-      researchMode: "preliminary-ai-analysis",
-      sources: [],
+      researchMode: sources.length ? "web-assisted-preliminary-research" : "preliminary-ai-analysis",
+      sources,
       searchQueries: [],
       searchSuggestions: []
     });
