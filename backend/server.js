@@ -45,7 +45,8 @@ const server = http.createServer(async (req, res) => {
     const name = String(input.product || "").trim().slice(0, 120);
     const price = Number(input.price);
     const cost = Number(input.cost);
-    const audience = String(input.audience || "Not specified").trim().slice(0, 300);
+    const audienceInput = String(input.audience ?? "").trim().slice(0, 300);
+    const audience = audienceInput || "उपयोगकर्ता ने लक्षित ग्राहक नहीं बताया है";
     if (!name || !Number.isFinite(price) || !Number.isFinite(cost) || price <= 0 || cost < 0) {
       return send(req, res, 400, { error: "Enter a product name, valid selling price and valid cost." });
     }
@@ -61,10 +62,11 @@ Target customer: ${audience}
 IMPORTANT EVIDENCE RULES:
 - Never invent product specifications, screen size, sensors, materials, warranty, features, brands, competitor models, prices, ratings, review counts, review themes, demand, sales, market size, survey results, or citations.
 - The user has NOT supplied the product's specifications. Do not assume that every product named "smart watch" has AMOLED, SpO2, Bluetooth calling, IP rating, sports modes, or any other feature. Say specifications were not provided and ask the user to add them if needed.
-- Only state competitor details or customer-review findings when browser search actually returned a verifiable page supporting that exact claim. If no verifiable source details are available, write "सत्यापित स्रोत उपलब्ध नहीं" and omit the claim. Never invent citation markers or pretend a source was checked.
+- The API currently does not provide the application with a structured list of verified source URLs. Therefore do NOT present competitor prices, ratings, review counts, review summaries, or market statistics as verified facts. Unless the browser tool result itself visibly includes the exact source page and URL in this response, write "इस रिपोर्ट के लिए सत्यापित स्रोत लिंक उपलब्ध नहीं हैं" and do not include competitor-specific claims.
+- Never fabricate citation markers such as [1], 【1†L7-L9】, page lines, source names, or URLs. A model-generated citation-looking string is not evidence.
 - Clearly distinguish sourced facts from hypotheses. Do not describe general assumptions as growing demand or market opportunity facts.
-- Do not invent validation budgets, per-unit prototype costs, timelines, sample sizes, pre-order targets, conversion rates, or minimum margin thresholds. If the user has not supplied the inputs needed to calculate them, explain what information is needed instead.
-- Do not recommend buying a batch of 100-200 units. A pilot quantity must be based on supplier MOQ, available test budget, and affordable downside; if unknown, do not prescribe a quantity.
+- Do not prescribe numerical interview counts, test durations, prototype quantities, launch batch sizes, pre-order targets, conversion rates, validation budgets, or minimum margin thresholds unless the user supplied a basis for them. Give non-numeric steps and explain that any quantities/timing depend on budget, supplier MOQ, and product details.
+- Do not recommend a fixed launch or pilot quantity (including 50–100 units). Only discuss quantity after knowing supplier MOQ, available test budget, and affordable downside.
 - Ask for honest and unbiased feedback. Never encourage manipulating, buying, or selectively soliciting positive/star ratings.
 
 Write the report in simple Hindi with these sections:
