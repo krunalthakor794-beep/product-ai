@@ -4,6 +4,35 @@ import { StatusBar } from "expo-status-bar";
 
 const API_URL = "https://product-ai-8hw8.onrender.com/api/analyze";
 
+const sourceDomain = source => {
+  if (source?.domain) return String(source.domain);
+  try { return new URL(source?.url || "").hostname.replace(/^www\\./, ""); } catch { return "डोमेन उपलब्ध नहीं"; }
+};
+
+const sourceCategory = source => {
+  if (source?.sourceType) return String(source.sourceType);
+  const host = sourceDomain(source).toLowerCase();
+  if (/(mi\\.com|boat-lifestyle\\.com|amazfit\\.com|noise\\.store|fireboltt\\.com|samsung\\.com|apple\\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
+  if (/(amazon\\.|flipkart\\.|croma\\.com|reliancedigital\\.in|vijaysales\\.com)$/.test(host)) return "रिटेलर वेबसाइट";
+  if (/(reuters\\.com|economictimes\\.com|livemint\\.com|business-standard\\.com|gadgets360\\.com|91mobiles\\.com|indianexpress\\.com|jagran\\.com|timesofindia\\.indiatimes\\.com)$/.test(host)) return "समाचार / टेक प्रकाशन";
+  return "अन्य वेबसाइट";
+};
+
+const sourceDate = source => {
+  const value = source?.publishedDate || source?.published_date || source?.published_at || source?.date || null;
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+};
+
+const sourceFreshness = source => {
+  if (source?.freshness) return String(source.freshness);
+  const date = sourceDate(source);
+  if (!date) return "तारीख उपलब्ध नहीं";
+  const days = Math.max(0, Math.floor((Date.now() - date.getTime()) / 86400000));
+  return days <= 180 ? "पिछले 6 महीनों में" : "6 महीने से पुराना";
+};
+
 export default function App() {
   const [language, setLanguage] = useState("hi");
   const [product, setProduct] = useState("");
@@ -138,9 +167,10 @@ export default function App() {
                 {marketSources.map((source, index) => (
                   <TouchableOpacity key={source.url || index} onPress={() => source.url && Linking.openURL(source.url)} style={s.sourceLink}>
                     <Text style={s.sourceText}>{index + 1}. {source.title || source.url}</Text>
-                    <Text style={s.sourceUrl}>{source.domain || source.url}</Text>
-                    <Text style={s.sourceMeta}>{source.sourceType || t("स्रोत प्रकार उपलब्ध नहीं", "Source type unavailable")} · {source.publishedDate ? t("प्रकाशित: ", "Published: ") + new Date(source.publishedDate).toLocaleDateString(hi ? "hi-IN" : "en-IN") : t("प्रकाशन तारीख उपलब्ध नहीं", "Publication date unavailable")}</Text>
-                    <Text style={s.sourceMeta}>{source.freshness || t("ताज़गी जाँची नहीं जा सकी", "Freshness could not be assessed")}</Text>
+                    <Text style={s.sourceUrl}>{t("डोमेन: ", "Domain: ")}{sourceDomain(source)}</Text>
+                    <Text style={s.sourceMeta}>{t("स्रोत प्रकार: ", "Source type: ")}{sourceCategory(source)}</Text>
+                    <Text style={s.sourceMeta}>{t("प्रकाशित तारीख: ", "Published date: ")}{sourceDate(source) ? sourceDate(source).toLocaleDateString(hi ? "hi-IN" : "en-IN") : t("उपलब्ध नहीं", "Unavailable")}</Text>
+                    <Text style={s.sourceMeta}>{t("ताज़गी: ", "Freshness: ")}{sourceFreshness(source)}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
