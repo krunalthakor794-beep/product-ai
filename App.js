@@ -21,8 +21,8 @@ export default function App() {
   const t = (h, e) => hi ? h : e;
 
   async function analyze() {
-    if (!product.trim() || !price.trim() || !cost.trim()) {
-      setError(t("कृपया प्रोडक्ट का नाम, बेचने की कीमत और लागत भरें।", "Please enter product name, selling price and cost."));
+    if (!product.trim() || !price.trim() || !cost.trim() || !audience.trim()) {
+      setError(t("कृपया प्रोडक्ट का नाम, बेचने की कीमत, लागत और लक्षित ग्राहक भरें।", "Please enter product name, selling price, cost and target audience."));
       return;
     }
     const sellingPrice = Number(price);
@@ -62,7 +62,7 @@ export default function App() {
   const selling = Number(price) || 0;
   const buying = Number(cost) || 0;
   const profit = selling - buying;
-  const margin = selling > 0 ? ((profit / selling) * 100).toFixed(1) : "0.0";
+  const margin = selling > 0 ? ((profit / selling) * 100).toFixed(2) : "0.00";
 
   return (
     <SafeAreaView style={s.safe}>
@@ -90,7 +90,7 @@ export default function App() {
           <TextInput value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="999" style={s.input} />
           <Text style={s.label}>{t("खरीद / बनाने की लागत (₹)", "Buying / production cost (₹)")}</Text>
           <TextInput value={cost} onChangeText={setCost} keyboardType="numeric" placeholder="500" style={s.input} />
-          <Text style={s.label}>{t("Target ग्राहक (वैकल्पिक)", "Target audience (optional)")}</Text>
+          <Text style={s.label}>{t("Target ग्राहक (ज़रूरी)", "Target audience (required)")}</Text>
           <TextInput value={audience} onChangeText={setAudience} placeholder={t("जैसे: कॉलेज स्टूडेंट", "e.g. College students")} style={s.input} />
           <TouchableOpacity style={[s.primary, loading && s.primaryDisabled]} onPress={analyze} disabled={loading}>
             {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.primaryText}>{t("AI रिपोर्ट बनाएं", "Generate AI report")}</Text>}
@@ -128,8 +128,6 @@ export default function App() {
                   </TouchableOpacity>
                 ))}
               </View>
-            ) : !loading && aiAnalysis ? (
-              <Text style={s.disclaimer}>{t("इस रिपोर्ट के साथ सत्यापित स्रोत लिंक उपलब्ध नहीं हुए। कीमतों और बाजार दावों को स्वतंत्र रूप से जाँचें।", "No verifiable source links accompanied this report. Independently check prices and market claims.")}</Text>
             ) : null}
             {searchSuggestions.length > 0 ? (
               <View style={s.sourcesPanel}>
