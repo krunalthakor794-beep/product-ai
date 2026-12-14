@@ -13,6 +13,8 @@ export default function App() {
   const [report, setReport] = useState(false);
   const [loading, setLoading] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState("");
+  const [marketResearch, setMarketResearch] = useState("");
+  const [researchNote, setResearchNote] = useState("");
   const [marketSources, setMarketSources] = useState([]);
   const [searchQueries, setSearchQueries] = useState([]);
   const [searchSuggestions, setSearchSuggestions] = useState([]);
@@ -36,6 +38,8 @@ export default function App() {
     setLoading(true);
     setError("");
     setAiAnalysis("");
+    setMarketResearch("");
+    setResearchNote("");
     setMarketSources([]);
     setSearchQueries([]);
     setSearchSuggestions([]);
@@ -49,6 +53,8 @@ export default function App() {
       if (!response.ok) throw new Error(data.details ? `${data.error || "AI provider error"}: ${data.details}` : data.error || "Analysis request failed.");
       if (!data.analysis) throw new Error("AI returned an empty analysis.");
       setAiAnalysis(data.analysis);
+      setMarketResearch(typeof data.marketResearch === "string" ? data.marketResearch : "");
+      setResearchNote(typeof data.researchNote === "string" ? data.researchNote : "");
       setMarketSources(Array.isArray(data.sources) ? data.sources : []);
       setSearchQueries(Array.isArray(data.searchQueries) ? data.searchQueries : []);
       setSearchSuggestions(Array.isArray(data.searchSuggestions) ? data.searchSuggestions : []);
@@ -118,6 +124,13 @@ export default function App() {
             ) : (
               <Text style={s.body}>{t("AI रिपोर्ट उपलब्ध होने पर यहाँ दिखाई देगी।", "Your AI report will appear here when available.")}</Text>
             )}
+            {marketResearch ? (
+              <View style={s.sourcesPanel}>
+                <Text style={s.sourcesTitle}>{t("वेब मार्केट रिसर्च", "Web market research")}</Text>
+                {researchNote ? <Text style={s.disclaimer}>{researchNote}</Text> : null}
+                <Text selectable style={s.aiText}>{marketResearch}</Text>
+              </View>
+            ) : null}
             {marketSources.length > 0 ? (
               <View style={s.sourcesPanel}>
                 <Text style={s.sourcesTitle}>{t("वेब रिसर्च के स्रोत", "Web research sources")}</Text>
