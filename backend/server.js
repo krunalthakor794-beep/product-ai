@@ -67,10 +67,10 @@ const buildSafeReport = ({ name, price, cost, audience }) => {
 };
 
 const getSourceType = hostname => {
-  const host = hostname.toLowerCase().replace(/^www\\./, "");
-  if (/(mi\\.com|boat-lifestyle\\.com|amazfit\\.com|noise\\.store|fireboltt\\.com|samsung\\.com|apple\\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
-  if (/(amazon\\.|flipkart\\.|croma\\.com|reliancedigital\\.in|vijaysales\\.com)$/.test(host)) return "रिटेलर वेबसाइट";
-  if (/(reuters\\.com|economictimes\\.com|livemint\\.com|business-standard\\.com|gadgets360\\.com|91mobiles\\.com|indianexpress\\.com|timesofindia\\.indiatimes\\.com)$/.test(host)) return "समाचार / टेक प्रकाशन";
+  const host = hostname.toLowerCase().replace(/^www\./, "");
+  if (/(mi\.com|boat-lifestyle\.com|amazfit\.com|noise\.store|fireboltt\.com|samsung\.com|apple\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
+  if (/(amazon\.|flipkart\.|croma\.com|reliancedigital\.in|vijaysales\.com)$/.test(host)) return "रिटेलर वेबसाइट";
+  if (/(reuters\.com|economictimes\.com|livemint\.com|business-standard\.com|gadgets360\.com|91mobiles\.com|indianexpress\.com|timesofindia\.indiatimes\.com)$/.test(host)) return "समाचार / टेक प्रकाशन";
   return "अन्य वेबसाइट";
 };
 
@@ -82,9 +82,9 @@ const extractSearchSources = message => {
     const searchResults = Array.isArray(tool?.search_results?.results) ? tool.search_results.results : [];
     for (const item of [...browserResults, ...searchResults]) {
       const url = String(item?.url || '').trim();
-      if (!/^https?:\\/\\//i.test(url)) continue;
+      if (!/^https?:\/\//i.test(url)) continue;
       let hostname = "";
-      try { hostname = new URL(url).hostname.replace(/^www\\./, ""); } catch { continue; }
+      try { hostname = new URL(url).hostname.replace(/^www\./, ""); } catch { continue; }
       const rawDate = item?.published_date || item?.published_at || item?.date || item?.last_updated || item?.updated_at || null;
       const parsedDate = rawDate ? new Date(rawDate) : null;
       const validDate = parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : null;
