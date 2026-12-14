@@ -1,8 +1,8 @@
 import http from "node:http";
 
 const PORT = process.env.PORT || 10000;
-const API_KEY = process.env.GEMINI_API_KEY;
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const API_KEY = process.env.GROQ_API_KEY;
+const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
 const ALLOWED_ORIGINS = new Set([
   "https://product-ai-1.onrender.com",
   "https://product-ai-8hw8.onrender.com",
@@ -28,12 +28,12 @@ const server = http.createServer(async (req, res) => {
   const pathname = new URL(req.url || "/", "http://localhost").pathname.replace(/\/+$/, "") || "/";
   if (req.method === "OPTIONS") return send(req, res, 204, {});
   if (req.method === "GET" && (pathname === "/health" || pathname === "/")) {
-    return send(req, res, 200, { ok: true, service: "PRODUCT AI Backend", geminiConfigured: Boolean(API_KEY) });
+    return send(req, res, 200, { ok: true, service: "PRODUCT AI Backend", groqConfigured: Boolean(API_KEY), model: MODEL });
   }
   if (req.method !== "POST" || pathname !== "/api/analyze") {
     return send(req, res, 404, { error: "Not found" });
   }
-  if (!API_KEY) return send(req, res, 503, { error: "Gemini API is not configured on the server." });
+  if (!API_KEY) return send(req, res, 503, { error: "Groq API is not configured on the server. Add GROQ_API_KEY in Render Environment." });
 
   try {
     let raw = "";
@@ -51,12 +51,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     const prompt = `You are PRODUCT AI, a cautious product and market research assistant for an Indian small business.
+Analyze this product using current public web information. Use browser search to research the exact product/category and Indian market. Prioritize reputable Indian retailers/marketplaces and official brand pages, plus recent customer review pages or credible reports where available.
 Product: ${name}
 Selling price INR: ${price}
 Unit cost INR: ${cost}
 Target customer: ${audience}
 
-Use the Google Search grounding tool supplied with this request. Research current publicly available information relevant to this exact product and the Indian market. Prioritize reputable Indian retailers/marketplaces and official brand pages, plus recent customer review pages or credible reports where available.
 Write in simple Hindi and structure the report:
 1. Financial calculation: gross difference and gross margin; clearly state this is before shipping, ads, taxes, payment fees, returns and overhead.
 2. Product positioning and likely customer segments (label hypotheses).
@@ -65,32 +65,41 @@ Write in simple Hindi and structure the report:
 5. Market opportunity and risks: separate sourced observations from hypotheses.
 6. Low-cost validation plan and 5 customer interview questions.
 7. Cautious launch recommendation. Do not recommend bulk inventory based only on web search; suggest customer interviews, a waitlist/pre-orders, and a tiny test batch only after demand evidence.
-Rules: Never invent prices, ratings, review counts, demand, sales, survey results, market size, citations or customer opinions. Clearly state when reliable information could not be found. Include source titles/URLs in the answer where possible. End by saying this is desk research, not proof of local demand.`;
+Rules: Never invent prices, ratings, review counts, demand, sales, survey results, market size, citations or customer opinions. Clearly state when reliable information could not be found. Include source URLs/titles or browser citation markers where available. End by saying this is desk research, not proof of local demand.`;
 
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${API_KEY}`, {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${API_KEY}`
+      },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 2200 }
+        model: MODEL,
+        messages: [{ role: "user", content: prompt }],
+        temperature: 1,
+        max_completion_tokens: 2200,
+        reasoning_effort: "low",
+        tool_choice: "required",
+        tools: [{ type: "browser_search" }],
+        stream: false
       })
     });
     const result = await response.json();
     if (!response.ok) {
-      return send(req, res, 502, { error: "Gemini request failed.", details: result.error?.message || "Unknown provider error" });
+      return send(req, res, 502, { error: "Groq request failed.", details: result.error?.message || "Unknown provider error" });
     }
-    const candidate = result.candidates?.[0];
-    const analysis = candidate?.content?.parts?.map(p => p.text || "").join("").trim();
-    if (!analysis) return send(req, res, 502, { error: "Gemini returned an empty response." });
-    const grounding = candidate?.groundingMetadata || {};
-    const sources = (grounding.groundingChunks || []).map(chunk => chunk.web).filter(web => web?.uri).map(web => ({ title: web.title || web.uri, url: web.uri })).filter((source, index, list) => list.findIndex(item => item.url === source.url) === index).slice(0, 10);
-    const searchQueries = Array.isArray(grounding.webSearchQueries) ? grounding.webSearchQueries : [];
-    const suggestionsHtml = grounding.searchEntryPoint?.renderedContent || "";
-    const searchSuggestions = [...suggestionsHtml.matchAll(/<a[^>]*href="([^"]+)"[^>]*>([^<]*)/gi)]
-      .map(match => ({ url: match[1], title: match[2].replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").trim() }))
-      .filter(item => item.url && item.title).slice(0, 8);
-    return send(req, res, 200, { analysis, source: "Gemini AI + Google Search", verifiedMarketData: false, researchMode: "web-grounded", sources, searchQueries, searchSuggestions });
+    const analysis = result.choices?.[0]?.message?.content?.trim();
+    if (!analysis) return send(req, res, 502, { error: "Groq returned an empty response." });
+
+    return send(req, res, 200, {
+      analysis,
+      source: "Groq AI + Browser Search",
+      verifiedMarketData: false,
+      researchMode: "web-grounded",
+      sources: [],
+      searchQueries: [],
+      searchSuggestions: []
+    });
   } catch (error) {
     return send(req, res, 400, { error: "Could not process the analysis request.", details: error.message });
   }
