@@ -62,7 +62,7 @@ export default function App() {
   const selling = Number(price) || 0;
   const buying = Number(cost) || 0;
   const profit = selling - buying;
-  const margin = selling > 0 ? Math.round((profit / selling) * 100) : 0;
+  const margin = selling > 0 ? ((profit / selling) * 100).toFixed(1) : "0.0";
 
   return (
     <SafeAreaView style={s.safe}>
@@ -106,7 +106,7 @@ export default function App() {
             <View style={s.metric}><Text style={s.metricValue}>₹{profit.toLocaleString("en-IN")}</Text><Text style={s.metricLabel}>{t("प्रति यूनिट अंतर", "Gross per-unit difference")}</Text></View>
             <View style={s.metric}><Text style={s.metricValue}>{margin}%</Text><Text style={s.metricLabel}>{t("ग्रॉस मार्जिन", "Gross margin")}</Text></View>
           </View>
-          <Text style={s.body}>{t("अगला कदम: अपने ग्राहक से बात करें, प्रतिस्पर्धियों की कीमत जाँचें और छोटे बैच से टेस्ट करें।", "Next: interview customers, compare competitor prices, and test with a small batch.")}</Text>
+          <Text style={s.body}>{t("अगला कदम: अपने लक्षित ग्राहकों से निष्पक्ष प्रतिक्रिया लें और खर्च/आपूर्तिकर्ता की जानकारी मिलने के बाद छोटा, जोखिम-सीमित परीक्षण तय करें।", "Next: gather unbiased feedback from target customers, then plan a risk-limited test after confirming costs and supplier terms.")}</Text>
           {audience ? <Text style={s.body}>{t("Target ग्राहक: ", "Target audience: ")}{audience}</Text> : null}
           <Text style={s.disclaimer}>{t("यह लाभ अनुमान अन्य खर्चों, टैक्स, डिलीवरी और रिटर्न से पहले है।", "This estimate excludes other expenses, tax, delivery and returns.")}</Text>
           <View style={s.aiPanel}>
@@ -144,7 +144,6 @@ export default function App() {
             {searchQueries.length > 0 ? (
               <Text style={s.disclaimer}>{t("Google पर खोजे गए विषय: ", "Google searches used: ")}{searchQueries.join(" · ")}</Text>
             ) : null}
-            <Text style={s.disclaimer}>{t("यह वेब-आधारित डेस्क रिसर्च है, स्थानीय ग्राहक मांग का प्रमाण नहीं।", "This is web-based desk research, not proof of local customer demand.")}</Text>
           </View>
         </View>}
 
