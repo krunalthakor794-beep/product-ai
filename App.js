@@ -46,7 +46,7 @@ export default function App() {
         body: JSON.stringify({ product: product.trim(), price: sellingPrice, cost: unitCost, audience: audience.trim() })
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.details ? `${data.error || "Gemini error"}: ${data.details}` : data.error || "Analysis request failed.");
+      if (!response.ok) throw new Error(data.details ? `${data.error || "AI provider error"}: ${data.details}` : data.error || "Analysis request failed.");
       if (!data.analysis) throw new Error("AI returned an empty analysis.");
       setAiAnalysis(data.analysis);
       setMarketSources(Array.isArray(data.sources) ? data.sources : []);
@@ -80,7 +80,7 @@ export default function App() {
 
         <View style={s.hero}>
           <Text style={s.heroTitle}>{t("अपना अगला Winning Product खोजें", "Find Your Next Winning Product")}</Text>
-          <Text style={s.heroText}>{t("प्रोडक्ट की जानकारी डालें और Gemini AI से शुरुआती बिज़नेस विश्लेषण पाएं।", "Enter product details and get a preliminary business analysis from Gemini AI.")}</Text>
+          <Text style={s.heroText}>{t("प्रोडक्ट की जानकारी डालें और AI से शुरुआती बिज़नेस विश्लेषण पाएं।", "Enter product details and get a a preliminary business analysis.")}</Text>
         </View>
 
         <View style={s.card}>
@@ -110,7 +110,7 @@ export default function App() {
           {audience ? <Text style={s.body}>{t("Target ग्राहक: ", "Target audience: ")}{audience}</Text> : null}
           <Text style={s.disclaimer}>{t("यह लाभ अनुमान अन्य खर्चों, टैक्स, डिलीवरी और रिटर्न से पहले है।", "This estimate excludes other expenses, tax, delivery and returns.")}</Text>
           <View style={s.aiPanel}>
-            <Text style={s.sectionTitle}>{t("Gemini AI प्रोडक्ट विश्लेषण", "Gemini AI Product Analysis")}</Text>
+            <Text style={s.sectionTitle}>{t("PRODUCT AI विश्लेषण", "PRODUCT AI Analysis")}</Text>
             {loading ? (
               <View style={s.loadingRow}><ActivityIndicator color="#1767D2" /><Text style={s.body}>{t("AI आपकी जानकारी का विश्लेषण कर रहा है…", "AI is analyzing your product…")}</Text></View>
             ) : aiAnalysis ? (
@@ -129,7 +129,7 @@ export default function App() {
                 ))}
               </View>
             ) : !loading && aiAnalysis ? (
-              <Text style={s.disclaimer}>{t("इस बार Gemini से कोई सत्यापित वेब स्रोत नहीं मिला। कीमत/दावे को जाँचें।", "No verifiable web sources were returned this time. Check prices and claims independently.")}</Text>
+              <Text style={s.disclaimer}>{t("इस रिपोर्ट के साथ सत्यापित स्रोत लिंक उपलब्ध नहीं हुए। कीमतों और बाजार दावों को स्वतंत्र रूप से जाँचें।", "No verifiable source links accompanied this report. Independently check prices and market claims.")}</Text>
             ) : null}
             {searchSuggestions.length > 0 ? (
               <View style={s.sourcesPanel}>
