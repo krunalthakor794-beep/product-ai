@@ -24,7 +24,7 @@ const send = (req, res, status, data) => {
   res.end(JSON.stringify(data));
 };
 
-const buildSafeReport = ({ name, price, cost, audience }) => {
+const buildSafeReport = ({ name, price, cost, audience, hasSources }) => {
   const difference = price - cost;
   const margin = (difference / price) * 100;
   const target = audience || "नहीं बताया गया";
@@ -43,7 +43,7 @@ const buildSafeReport = ({ name, price, cost, audience }) => {
     "- शुरुआती परिकल्पना: उत्पाद की उपयोगिता इस बात पर निर्भर करेगी कि यह लक्षित ग्राहक की कौन-सी वास्तविक समस्या हल करता है।",
     "",
     "**प्रतियोगी तुलना**",
-    "नीचे दिए गए वेब मार्केट रिसर्च अनुभाग में केवल खोज के दौरान प्राप्त स्रोतों से समर्थित प्रतियोगी जानकारी दी गई है। स्रोत न मिलने पर प्रतियोगी विवरण सत्यापित नहीं माना जाएगा।",
+    hasSources ? "नीचे वेब रिसर्च अनुभाग और स्रोत सूची में उपलब्ध लिंक के आधार पर ही प्रतियोगी जानकारी देखें।" : "इस अनुरोध में जाँचने योग्य स्रोत URL प्राप्त नहीं हुए; इसलिए प्रतियोगी कीमत, फीचर और बाजार दावों को सत्यापित नहीं माना जाएगा।",
     "",
     "**ग्राहक समीक्षा**",
     "ग्राहक रेटिंग और समीक्षा का सार केवल तभी दिया जाएगा जब खोज में संबंधित समीक्षा पृष्ठ वास्तव में प्राप्त हुआ हो; अन्यथा समीक्षा डेटा उपलब्ध नहीं माना जाएगा।",
@@ -62,7 +62,7 @@ const buildSafeReport = ({ name, price, cost, audience }) => {
     "**सतर्क लॉन्च सिफारिश**",
     "अभी बड़े ऑर्डर या लॉन्च की सिफारिश नहीं की जा सकती। पहले उत्पाद की विशेषताएँ, सप्लायर की शर्तें, पूरी लागत और लक्षित ग्राहकों की वास्तविक प्रतिक्रिया सत्यापित करें। उसके बाद ही सीमित परीक्षण पर विचार करें।",
     "",
-    "यह वेब-आधारित डेस्क रिसर्च है, स्थानीय ग्राहक मांग का प्रमाण नहीं; सत्यापित स्रोत लिंक उपलब्ध नहीं हैं, इसलिए इसे सत्यापित बाज़ार अनुसंधान न मानें।"
+    hasSources ? "यह प्रारंभिक वेब डेस्क रिसर्च है, स्थानीय ग्राहक मांग का प्रमाण नहीं; हर कीमत, फीचर और आँकड़े को मूल स्रोत पर दोबारा जाँचें।" : "इस बार जाँचने योग्य स्रोत लिंक उपलब्ध नहीं हुए; इसलिए बाजार/प्रतियोगी दावों को सत्यापित अनुसंधान न मानें।"
   ].join("\n");
 };
 
@@ -163,8 +163,8 @@ IMPORTANT EVIDENCE RULES:
 - Never invent product specifications, screen size, sensors, materials, warranty, features, brands, competitor models, prices, ratings, review counts, review themes, demand, sales, market size, survey results, or citations.
 - The user has NOT supplied the product's specifications. Do not assume that every product named "smart watch" has AMOLED, SpO2, Bluetooth calling, IP rating, sports modes, or any other feature. Say specifications were not provided and ask the user to add them if needed.
 - Use only the actual Browser Search results retrieved during this request. The server will pass retrieved page titles, URLs, snippets, and available publication dates to the app. Never guess or infer a publication date; if no date is supplied, say date is unavailable. Never invent a source, URL, price, specification, rating, review, market share, or demand claim.
-- Never fabricate citation markers such as [1], 【1†L7-L9】, page lines, source names, or URLs. A model-generated citation-looking string is not evidence.
-- Clearly distinguish sourced facts from hypotheses. Do not describe general assumptions as growing demand or market opportunity facts.
+- Never fabricate citation markers such as [1], 【1†L7-L9】, page lines, source names, or URLs. A model-generated citation-looking string is not evidence. Do not emit numbered or line-based citation markers. Only refer to claims whose exact supporting page URL is present in retrieved browser source metadata.
+- Clearly distinguish sourced facts from hypotheses. Do not describe general assumptions as growing demand or market opportunity facts. National shipment figures, broad trends, or generic reviews do NOT prove demand or preferences among college students. Never infer audience-specific preferences or demand unless a retrieved source directly studies that audience and product category.
 - Do not prescribe numerical interview counts, test durations, prototype quantities, launch batch sizes, pre-order targets, conversion rates, validation budgets, or minimum margin thresholds unless the user supplied a basis for them. Give non-numeric steps and explain that any quantities/timing depend on budget, supplier MOQ, and product details.
 - Do not recommend a fixed launch or pilot quantity (including 50–100 units). Only discuss quantity after knowing supplier MOQ, available test budget, and affordable downside.
 - Ask for honest and unbiased feedback. Never encourage manipulating, buying, or selectively soliciting positive/star ratings.
@@ -196,10 +196,11 @@ Return ONLY a concise Hindi market-research addendum with these headings: **ब�
       return send(req, res, 502, { error: "Groq request failed.", details: result.error?.message || "Unknown provider error" });
     }
     const message = result.choices?.[0]?.message;
-    const marketResearch = message?.content?.trim() || "";
-    if (!marketResearch) return send(req, res, 502, { error: "Groq returned an empty response." });
+    const generatedMarketResearch = message?.content?.trim() || "";
+    if (!generatedMarketResearch) return send(req, res, 502, { error: "Groq returned an empty response." });
     const sources = extractSearchSources(message);
-    const analysis = buildSafeReport({ name, price, cost, audience: audienceInput });
+    const marketResearch = sources.length ? generatedMarketResearch : "**स्रोत सत्यापन उपलब्ध नहीं**\nइस अनुरोध में ब्राउज़र से जाँचने योग्य स्रोत URL नहीं मिले। इसलिए प्रतियोगी कीमत, फीचर, रेटिंग, समीक्षा या बाजार मांग के दावे नहीं दिखाए जा रहे हैं। कृपया बाद में दोबारा प्रयास करें या स्रोत लिंक स्वयं जोड़ें।";
+    const analysis = buildSafeReport({ name, price, cost, audience: audienceInput, hasSources: sources.length > 0 });
     const researchNote = sources.length
       ? "वेब खोज से कुछ स्रोत मिले हैं। नीचे दिए गए स्रोतों के आधार पर बाजार संकेत देखें; यह स्थानीय ग्राहक मांग का प्रमाण नहीं है।"
       : "इस बार खोज से उपयोगी स्रोत URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमतों या बाजार के दावों को सत्यापित नहीं माना गया है।";
