@@ -137,7 +137,9 @@ export default function App() {
                 {marketSources.map((source, index) => (
                   <TouchableOpacity key={source.url || index} onPress={() => source.url && Linking.openURL(source.url)} style={s.sourceLink}>
                     <Text style={s.sourceText}>{index + 1}. {source.title || source.url}</Text>
-                    <Text style={s.sourceUrl}>{source.url}</Text>
+                    <Text style={s.sourceUrl}>{source.domain || source.url}</Text>
+                    <Text style={s.sourceMeta}>{source.sourceType || t("स्रोत प्रकार उपलब्ध नहीं", "Source type unavailable")} · {source.publishedDate ? t("प्रकाशित: ", "Published: ") + new Date(source.publishedDate).toLocaleDateString(hi ? "hi-IN" : "en-IN") : t("प्रकाशन तारीख उपलब्ध नहीं", "Publication date unavailable")}</Text>
+                    <Text style={s.sourceMeta}>{source.freshness || t("ताज़गी जाँची नहीं जा सकी", "Freshness could not be assessed")}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -201,6 +203,7 @@ const s = StyleSheet.create({
   sourceLink: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#E8EEF6" },
   sourceText: { color: "#1767D2", fontSize: 13, fontWeight: "700" },
   sourceUrl: { color: "#8491A5", fontSize: 10, marginTop: 3 },
+  sourceMeta: { color: "#64748B", fontSize: 11, lineHeight: 16, marginTop: 3 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   footer: { alignItems: "center", padding: 10 },
   footerText: { color: "#8491A5", fontSize: 11, marginTop: 4 }
