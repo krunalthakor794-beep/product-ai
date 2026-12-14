@@ -167,6 +167,7 @@ export default function App() {
                 {marketSources.map((source, index) => (
                   <TouchableOpacity key={source.url || index} onPress={() => source.url && Linking.openURL(source.url)} style={s.sourceLink}>
                     <Text style={s.sourceText}>{index + 1}. {source.title || source.url}</Text>
+                    <Text style={s.sourceUrl}>{t("URL: ", "URL: ")}{source.url || t("उपलब्ध नहीं", "Unavailable")}</Text>
                     <Text style={s.sourceUrl}>{t("डोमेन: ", "Domain: ")}{sourceDomain(source)}</Text>
                     <Text style={s.sourceMeta}>{t("स्रोत प्रकार: ", "Source type: ")}{sourceCategory(source)}</Text>
                     <Text style={s.sourceMeta}>{t("प्रकाशित तारीख: ", "Published date: ")}{sourceDate(source) ? sourceDate(source).toLocaleDateString(hi ? "hi-IN" : "en-IN") : t("उपलब्ध नहीं", "Unavailable")}</Text>
