@@ -1,188 +1,194 @@
-import http from "node:http";
+import React, { useState } from "react";
+import { SafeAreaView, ScrollView, View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, Linking } from "react-native";
+import { StatusBar } from "expo-status-bar";
 
-const PORT = process.env.PORT || 10000;
-const API_KEY = process.env.GROQ_API_KEY;
-const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
-const ALLOWED_ORIGINS = new Set([
-  "https://product-ai-1.onrender.com",
-  "https://product-ai-8hw8.onrender.com",
-  ...(process.env.ALLOWED_ORIGIN || "").split(",").map(value => value.trim()).filter(Boolean)
-]);
+const API_URL = "https://product-ai-8hw8.onrender.com/api/analyze";
 
-const send = (req, res, status, data) => {
-  const origin = req.headers.origin;
-  const headers = {
-    "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Vary": "Origin"
-  };
-  if (!origin || ALLOWED_ORIGINS.has(origin)) {
-    headers["Access-Control-Allow-Origin"] = origin || "https://product-ai-1.onrender.com";
-  }
-  res.writeHead(status, headers);
-  res.end(JSON.stringify(data));
-};
+export default function App() {
+  const [language, setLanguage] = useState("hi");
+  const [product, setProduct] = useState("");
+  const [price, setPrice] = useState("");
+  const [cost, setCost] = useState("");
+  const [audience, setAudience] = useState("");
+  const [report, setReport] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState("");
+  const [marketSources, setMarketSources] = useState([]);
+  const [searchQueries, setSearchQueries] = useState([]);
+  const [searchSuggestions, setSearchSuggestions] = useState([]);
+  const [error, setError] = useState("");
+  const hi = language === "hi";
+  const t = (h, e) => hi ? h : e;
 
-const buildSafeReport = ({ name, price, cost, audience }) => {
-  const difference = price - cost;
-  const margin = (difference / price) * 100;
-  const target = audience || "नहीं बताया गया";
-  return [
-    "**वित्तीय गणना**",
-    "- बिक्री मूल्य: ₹" + price,
-    "- प्रति यूनिट लागत: ₹" + cost,
-    "- सकल अंतर: ₹" + difference,
-    "- सकल मार्जिन: " + margin.toFixed(2) + "%",
-    "यह शिपिंग, विज्ञापन, कर, भुगतान-फ़ीस, रिटर्न, वारंटी और ओवरहेड से पहले की गणना है; इसे शुद्ध लाभ न मानें।",
-    "",
-    "**उत्पाद की स्थिति**",
-    "- उत्पाद: " + name,
-    "- आपके द्वारा दिया गया लक्षित ग्राहक: **" + target + "**",
-    "- उत्पाद की विशेषताएँ/स्पेसिफिकेशन उपलब्ध नहीं हैं। इसलिए किसी खास फीचर या गुणवत्ता का दावा नहीं किया जा रहा।",
-    "- शुरुआती परिकल्पना: उत्पाद की उपयोगिता इस बात पर निर्भर करेगी कि यह लक्षित ग्राहक की कौन-सी वास्तविक समस्या हल करता है।",
-    "",
-    "**प्रतियोगी तुलना**",
-    "इस रिपोर्ट के लिए सत्यापित प्रतियोगी स्रोत URL उपलब्ध नहीं हैं। इसलिए किसी प्रतियोगी का नाम, मॉडल, कीमत या फीचर तथ्य के रूप में नहीं दिया जा रहा।",
-    "",
-    "**ग्राहक समीक्षा**",
-    "इस रिपोर्ट के लिए सत्यापित ग्राहक समीक्षा डेटा उपलब्ध नहीं है। इसलिए ग्राहक रेटिंग या समीक्षा का सार प्रस्तुत नहीं किया जा रहा।",
-    "",
-    "**अवसर और जोखिम**",
-    "- **दिया गया तथ्य:** बिक्री मूल्य ₹" + price + " और प्रति यूनिट लागत ₹" + cost + " है; इनका सकल अंतर ₹" + difference + " है।",
-    "- **परिकल्पना:** यदि उत्पाद लक्षित ग्राहक की किसी महत्वपूर्ण समस्या को उचित गुणवत्ता और कीमत पर हल करता है, तो आगे परीक्षण का अवसर हो सकता है।",
-    "- **जोखिम:** स्पेसिफिकेशन, गुणवत्ता, सप्लायर शर्तें और अतिरिक्त खर्च अभी सत्यापित नहीं हैं।",
-    "",
-    "**कम-लागत सत्यापन**",
-    "1. लक्षित ग्राहकों से उनकी समस्या, मौजूदा विकल्प और खरीदने की वजह समझें।",
-    "2. उत्पाद की वास्तविक विशेषताएँ, नमूना गुणवत्ता और सप्लायर की MOQ/रिटर्न शर्तें जाँचें।",
-    "3. शिपिंग, टैक्स, पेमेंट फ़ीस, विज्ञापन, रिटर्न और वारंटी सहित पूरी लागत निकालें।",
-    "4. बड़ा स्टॉक खरीदने से पहले उपलब्ध बजट और स्वीकार्य नुकसान के अनुसार छोटा, वापस लिया जा सकने वाला परीक्षण तय करें।",
-    "",
-    "**सतर्क लॉन्च सिफारिश**",
-    "अभी बड़े ऑर्डर या लॉन्च की सिफारिश नहीं की जा सकती। पहले उत्पाद की विशेषताएँ, सप्लायर की शर्तें, पूरी लागत और लक्षित ग्राहकों की वास्तविक प्रतिक्रिया सत्यापित करें। उसके बाद ही सीमित परीक्षण पर विचार करें।",
-    "",
-    "यह वेब-आधारित डेस्क रिसर्च है, स्थानीय ग्राहक मांग का प्रमाण नहीं; सत्यापित स्रोत लिंक उपलब्ध नहीं हैं, इसलिए इसे सत्यापित बाज़ार अनुसंधान न मानें।"
-  ].join("\n");
-};
-
-const extractSearchSources = message => {
-  const executed = Array.isArray(message?.executed_tools) ? message.executed_tools : [];
-  const found = [];
-  for (const tool of executed) {
-    const browserResults = Array.isArray(tool?.browser_results) ? tool.browser_results : [];
-    const searchResults = Array.isArray(tool?.search_results?.results) ? tool.search_results.results : [];
-    for (const item of [...browserResults, ...searchResults]) {
-      const url = String(item?.url || '').trim();
-      if (!/^https?:\/\//i.test(url)) continue;
-      found.push({ title: String(item?.title || url).trim().slice(0, 240), url, snippet: String(item?.content || '').trim().slice(0, 900) });
+  async function analyze() {
+    if (!product.trim() || !price.trim() || !cost.trim() || !audience.trim()) {
+      setError(t("कृपया प्रोडक्ट का नाम, बेचने की कीमत, लागत और लक्षित ग्राहक भरें।", "Please enter product name, selling price, cost and target audience."));
+      return;
     }
-  }
-  const unique = [];
-  const seen = new Set();
-  for (const source of found) {
-    if (seen.has(source.url)) continue;
-    seen.add(source.url);
-    unique.push(source);
-    if (unique.length >= 8) break;
-  }
-  return unique;
-};
-
-const server = http.createServer(async (req, res) => {
-  const pathname = new URL(req.url || "/", "http://localhost").pathname.replace(/\/+$/, "") || "/";
-  if (req.method === "OPTIONS") return send(req, res, 204, {});
-  if (req.method === "GET" && (pathname === "/health" || pathname === "/")) {
-    return send(req, res, 200, { ok: true, service: "PRODUCT AI Backend", groqConfigured: Boolean(API_KEY), model: MODEL });
-  }
-  if (req.method !== "POST" || pathname !== "/api/analyze") {
-    return send(req, res, 404, { error: "Not found" });
-  }
-  if (!API_KEY) return send(req, res, 503, { error: "Groq API is not configured on the server. Add GROQ_API_KEY in Render Environment." });
-
-  try {
-    let raw = "";
-    for await (const chunk of req) {
-      raw += chunk;
-      if (raw.length > 12000) return send(req, res, 413, { error: "Request is too large." });
-    }
-    const input = JSON.parse(raw || "{}");
-    const name = String(input.product || "").trim().slice(0, 120);
-    const price = Number(input.price);
-    const cost = Number(input.cost);
-    const audienceInput = String(input.audience ?? "").trim().slice(0, 300);
-    const audience = audienceInput || "उपयोगकर्ता ने लक्षित ग्राहक नहीं बताया है";
-    if (!name || !Number.isFinite(price) || !Number.isFinite(cost) || price <= 0 || cost < 0) {
-      return send(req, res, 400, { error: "Enter a product name, valid selling price and valid cost." });
+    const sellingPrice = Number(price);
+    const unitCost = Number(cost);
+    if (!Number.isFinite(sellingPrice) || sellingPrice <= 0 || !Number.isFinite(unitCost) || unitCost < 0) {
+      setError(t("कीमत और लागत सही संख्या में भरें।", "Enter a valid selling price and cost."));
+      return;
     }
 
-    const prompt = `You are PRODUCT AI, a careful product validation assistant for small businesses in India.
-
-USER INPUTS (use these exact values; do not say any field is unknown if provided):
-Product: ${name}
-Selling price: ₹${price}
-Unit purchase/manufacturing cost: ₹${cost}
-Target customer: ${audience}
-
-IMPORTANT EVIDENCE RULES:
-- Never invent product specifications, screen size, sensors, materials, warranty, features, brands, competitor models, prices, ratings, review counts, review themes, demand, sales, market size, survey results, or citations.
-- The user has NOT supplied the product's specifications. Do not assume that every product named "smart watch" has AMOLED, SpO2, Bluetooth calling, IP rating, sports modes, or any other feature. Say specifications were not provided and ask the user to add them if needed.
-- The API currently does not provide the application with a structured list of verified source URLs. Therefore do NOT present competitor prices, ratings, review counts, review summaries, or market statistics as verified facts. Unless the browser tool result itself visibly includes the exact source page and URL in this response, write "इस रिपोर्ट के लिए सत्यापित स्रोत लिंक उपलब्ध नहीं हैं" and do not include competitor-specific claims.
-- Never fabricate citation markers such as [1], 【1†L7-L9】, page lines, source names, or URLs. A model-generated citation-looking string is not evidence.
-- Clearly distinguish sourced facts from hypotheses. Do not describe general assumptions as growing demand or market opportunity facts.
-- Do not prescribe numerical interview counts, test durations, prototype quantities, launch batch sizes, pre-order targets, conversion rates, validation budgets, or minimum margin thresholds unless the user supplied a basis for them. Give non-numeric steps and explain that any quantities/timing depend on budget, supplier MOQ, and product details.
-- Do not recommend a fixed launch or pilot quantity (including 50–100 units). Only discuss quantity after knowing supplier MOQ, available test budget, and affordable downside.
-- Ask for honest and unbiased feedback. Never encourage manipulating, buying, or selectively soliciting positive/star ratings.
-
-Search the web for India-specific market context and real competing products relevant to the user's product and price range. Prefer official brand/manufacturer pages for specifications and listed prices, and credible market-research publishers for market-level trends. Search for review evidence only from identifiable retailer/review pages; do not claim reviews were checked if none were retrieved.
-
-Return ONLY a concise Hindi market-research addendum with these headings: **बाजार के संकेत**, **प्रतियोगी उत्पाद**, **ग्राहक समीक्षा के प्रमाण**, **लक्षित ग्राहक से जुड़ी परिकल्पना**. Include only claims supported by pages actually retrieved. For each competitor, state its brand/model and listed price only when explicitly shown in a retrieved page; otherwise omit the price. Do not repeat financial calculations or make a final launch recommendation. Mention when evidence is unavailable. Cite claims using the browser's citation format where available. Do not invent citations or URLs.
-
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${API_KEY}`
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 1,
-        max_completion_tokens: 2200,
-        reasoning_effort: "low",
-        tool_choice: "required",
-        tools: [{ type: "browser_search" }],
-        search_settings: { country: "India" },
-        stream: false
-      })
-    });
-    const result = await response.json();
-    if (!response.ok) {
-      return send(req, res, 502, { error: "Groq request failed.", details: result.error?.message || "Unknown provider error" });
+    setReport(true);
+    setLoading(true);
+    setError("");
+    setAiAnalysis("");
+    setMarketSources([]);
+    setSearchQueries([]);
+    setSearchSuggestions([]);
+    try {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product: product.trim(), price: sellingPrice, cost: unitCost, audience: audience.trim() })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.details ? `${data.error || "AI provider error"}: ${data.details}` : data.error || "Analysis request failed.");
+      if (!data.analysis) throw new Error("AI returned an empty analysis.");
+      setAiAnalysis(data.analysis);
+      setMarketSources(Array.isArray(data.sources) ? data.sources : []);
+      setSearchQueries(Array.isArray(data.searchQueries) ? data.searchQueries : []);
+      setSearchSuggestions(Array.isArray(data.searchSuggestions) ? data.searchSuggestions : []);
+    } catch (err) {
+      setError(t("AI विश्लेषण अभी नहीं मिल पाया: ", "AI analysis could not be loaded: ") + (err.message || "Network error"));
+    } finally {
+      setLoading(false);
     }
-    const message = result.choices?.[0]?.message;
-    const marketResearch = message?.content?.trim() || "";
-    if (!marketResearch) return send(req, res, 502, { error: "Groq returned an empty response." });
-    const sources = extractSearchSources(message);
-    const analysis = buildSafeReport({ name, price, cost, audience: audienceInput });
-    const researchNote = sources.length
-      ? "वेब खोज से कुछ स्रोत मिले हैं। नीचे दिए गए स्रोतों के आधार पर बाजार संकेत देखें; यह स्थानीय ग्राहक मांग का प्रमाण नहीं है।"
-      : "इस बार खोज से उपयोगी स्रोत URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमतों या बाजार के दावों को सत्यापित नहीं माना गया है।";
-
-    return send(req, res, 200, {
-      analysis,
-      marketResearch,
-      researchNote,
-      source: "Groq AI + Browser Search",
-      verifiedMarketData: false,
-      researchMode: sources.length ? "web-assisted-preliminary-research" : "preliminary-ai-analysis",
-      sources,
-      searchQueries: [],
-      searchSuggestions: []
-    });
-  } catch (error) {
-    return send(req, res, 400, { error: "Could not process the analysis request.", details: error.message });
   }
+
+  const selling = Number(price) || 0;
+  const buying = Number(cost) || 0;
+  const profit = selling - buying;
+  const margin = selling > 0 ? ((profit / selling) * 100).toFixed(2) : "0.00";
+
+  return (
+    <SafeAreaView style={s.safe}>
+      <StatusBar style="dark" />
+      <ScrollView contentContainerStyle={s.container}>
+        <View style={s.header}>
+          <View>
+            <Text style={s.brand}>PRODUCT AI</Text>
+            <Text style={s.tagline}>{t("स्मार्ट प्रोडक्ट रिसर्च असिस्टेंट", "Smart Product Research Assistant")}</Text>
+          </View>
+          <TouchableOpacity style={s.lang} onPress={() => setLanguage(hi ? "en" : "hi")}>
+            <Text style={s.langText}>{hi ? "EN" : "हिंदी"}</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={s.hero}>
+          <Text style={s.heroTitle}>{t("अपना अगला Winning Product खोजें", "Find Your Next Winning Product")}</Text>
+          <Text style={s.heroText}>{t("प्रोडक्ट की जानकारी डालें और AI से शुरुआती बिज़नेस विश्लेषण पाएं।", "Enter product details and get a a preliminary business analysis.")}</Text>
+        </View>
+
+        <View style={s.card}>
+          <Text style={s.label}>{t("प्रोडक्ट का नाम", "Product name")}</Text>
+          <TextInput value={product} onChangeText={setProduct} placeholder={t("जैसे: स्मार्ट वॉच", "e.g. Smart watch")} style={s.input} />
+          <Text style={s.label}>{t("बेचने की कीमत (₹)", "Selling price (₹)")}</Text>
+          <TextInput value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="999" style={s.input} />
+          <Text style={s.label}>{t("खरीद / बनाने की लागत (₹)", "Buying / production cost (₹)")}</Text>
+          <TextInput value={cost} onChangeText={setCost} keyboardType="numeric" placeholder="500" style={s.input} />
+          <Text style={s.label}>{t("Target ग्राहक (ज़रूरी)", "Target audience (required)")}</Text>
+          <TextInput value={audience} onChangeText={setAudience} placeholder={t("जैसे: कॉलेज स्टूडेंट", "e.g. College students")} style={s.input} />
+          <TouchableOpacity style={[s.primary, loading && s.primaryDisabled]} onPress={analyze} disabled={loading}>
+            {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.primaryText}>{t("AI रिपोर्ट बनाएं", "Generate AI report")}</Text>}
+          </TouchableOpacity>
+          <Text style={s.note}>{t("AI रिपोर्ट शुरुआती सुझाव देगी। यह लाइव मार्केट सर्वे या सत्यापित ग्राहक डेटा नहीं है।", "AI provides preliminary suggestions, not a live market survey or verified customer data.")}</Text>
+          {error ? <Text style={s.error}>{error}</Text> : null}
+        </View>
+
+        {report && <View style={s.card}>
+          <Text style={s.sectionTitle}>{t("आपकी शुरुआती रिपोर्ट", "Your starter report")}</Text>
+          <Text style={s.productName}>{product}</Text>
+          <View style={s.metricRow}>
+            <View style={s.metric}><Text style={s.metricValue}>₹{profit.toLocaleString("en-IN")}</Text><Text style={s.metricLabel}>{t("प्रति यूनिट अंतर", "Gross per-unit difference")}</Text></View>
+            <View style={s.metric}><Text style={s.metricValue}>{margin}%</Text><Text style={s.metricLabel}>{t("ग्रॉस मार्जिन", "Gross margin")}</Text></View>
+          </View>
+          <Text style={s.body}>{t("अगला कदम: अपने लक्षित ग्राहकों से निष्पक्ष प्रतिक्रिया लें और खर्च/आपूर्तिकर्ता की जानकारी मिलने के बाद छोटा, जोखिम-सीमित परीक्षण तय करें।", "Next: gather unbiased feedback from target customers, then plan a risk-limited test after confirming costs and supplier terms.")}</Text>
+          {audience ? <Text style={s.body}>{t("Target ग्राहक: ", "Target audience: ")}{audience}</Text> : null}
+          <Text style={s.disclaimer}>{t("यह लाभ अनुमान अन्य खर्चों, टैक्स, डिलीवरी और रिटर्न से पहले है।", "This estimate excludes other expenses, tax, delivery and returns.")}</Text>
+          <View style={s.aiPanel}>
+            <Text style={s.sectionTitle}>{t("PRODUCT AI विश्लेषण", "PRODUCT AI Analysis")}</Text>
+            {loading ? (
+              <View style={s.loadingRow}><ActivityIndicator color="#1767D2" /><Text style={s.body}>{t("AI आपकी जानकारी का विश्लेषण कर रहा है…", "AI is analyzing your product…")}</Text></View>
+            ) : aiAnalysis ? (
+              <Text selectable style={s.aiText}>{aiAnalysis}</Text>
+            ) : (
+              <Text style={s.body}>{t("AI रिपोर्ट उपलब्ध होने पर यहाँ दिखाई देगी।", "Your AI report will appear here when available.")}</Text>
+            )}
+            {marketSources.length > 0 ? (
+              <View style={s.sourcesPanel}>
+                <Text style={s.sourcesTitle}>{t("वेब रिसर्च के स्रोत", "Web research sources")}</Text>
+                {marketSources.map((source, index) => (
+                  <TouchableOpacity key={source.url || index} onPress={() => source.url && Linking.openURL(source.url)} style={s.sourceLink}>
+                    <Text style={s.sourceText}>{index + 1}. {source.title || source.url}</Text>
+                    <Text style={s.sourceUrl}>{source.url}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+            {searchSuggestions.length > 0 ? (
+              <View style={s.sourcesPanel}>
+                <Text style={s.sourcesTitle}>{t("Google Search सुझाव", "Google Search suggestions")}</Text>
+                {searchSuggestions.map((item, index) => (
+                  <TouchableOpacity key={item.url || index} onPress={() => item.url && Linking.openURL(item.url)} style={s.sourceLink}>
+                    <Text style={s.sourceText}>{item.title}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+            {searchQueries.length > 0 ? (
+              <Text style={s.disclaimer}>{t("Google पर खोजे गए विषय: ", "Google searches used: ")}{searchQueries.join(" · ")}</Text>
+            ) : null}
+          </View>
+        </View>}
+
+        <View style={s.footer}>
+          <Text style={s.footerText}>Product AI · {t("आपके बिज़नेस का स्मार्ट साथी", "Your smart business companion")}</Text>
+          <Text style={s.footerText}>{t("Premium: ₹199/महीना (जल्द)", "Premium: ₹199/month (coming soon)")}</Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: "#F4F7FB" },
+  container: { padding: 18, paddingBottom: 36 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 22 },
+  brand: { fontSize: 22, fontWeight: "900", color: "#173B73", letterSpacing: 1 },
+  tagline: { color: "#64748B", marginTop: 3, fontSize: 12 },
+  lang: { backgroundColor: "#E2EAF7", paddingVertical: 9, paddingHorizontal: 14, borderRadius: 20 },
+  langText: { color: "#173B73", fontWeight: "800" },
+  hero: { backgroundColor: "#173B73", borderRadius: 18, padding: 20, marginBottom: 16 },
+  heroTitle: { color: "#FFFFFF", fontSize: 23, fontWeight: "800", lineHeight: 30 },
+  heroText: { color: "#DCE8FA", marginTop: 9, lineHeight: 21 },
+  card: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 17, marginBottom: 16, elevation: 2 },
+  label: { color: "#334155", fontWeight: "700", marginBottom: 7, marginTop: 10 },
+  input: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#DCE3ED", borderRadius: 10, padding: 13, color: "#172033" },
+  primary: { backgroundColor: "#1767D2", borderRadius: 11, padding: 15, alignItems: "center", justifyContent: "center", marginTop: 18, minHeight: 50 },
+  primaryDisabled: { opacity: 0.7 },
+  primaryText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  note: { color: "#8491A5", fontSize: 11, lineHeight: 16, marginTop: 12 },
+  error: { color: "#B42318", fontSize: 13, lineHeight: 19, marginTop: 12 },
+  sectionTitle: { fontSize: 19, color: "#173B73", fontWeight: "800", marginBottom: 10 },
+  productName: { fontSize: 17, fontWeight: "700", color: "#1E293B", marginBottom: 14 },
+  metricRow: { flexDirection: "row", gap: 10 },
+  metric: { flex: 1, backgroundColor: "#EEF4FC", padding: 13, borderRadius: 12 },
+  metricValue: { color: "#1767D2", fontSize: 22, fontWeight: "900" },
+  metricLabel: { color: "#64748B", fontSize: 11, marginTop: 4 },
+  body: { color: "#475569", lineHeight: 21, marginTop: 13 },
+  disclaimer: { color: "#94A3B8", fontSize: 11, lineHeight: 16, marginTop: 12 },
+  aiPanel: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#DCE7F5", borderRadius: 13, padding: 14, marginTop: 18 },
+  aiText: { color: "#334155", fontSize: 14, lineHeight: 22 },
+  sourcesPanel: { marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#DCE7F5" },
+  sourcesTitle: { color: "#173B73", fontWeight: "800", marginBottom: 8 },
+  sourceLink: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#E8EEF6" },
+  sourceText: { color: "#1767D2", fontSize: 13, fontWeight: "700" },
+  sourceUrl: { color: "#8491A5", fontSize: 10, marginTop: 3 },
+  loadingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  footer: { alignItems: "center", padding: 10 },
+  footerText: { color: "#8491A5", fontSize: 11, marginTop: 4 }
 });
-
-server.listen(PORT, () => console.log(`PRODUCT AI backend listening on ${PORT}`));
