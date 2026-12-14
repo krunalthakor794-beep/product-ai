@@ -43,10 +43,10 @@ const buildSafeReport = ({ name, price, cost, audience }) => {
     "- शुरुआती परिकल्पना: उत्पाद की उपयोगिता इस बात पर निर्भर करेगी कि यह लक्षित ग्राहक की कौन-सी वास्तविक समस्या हल करता है।",
     "",
     "**प्रतियोगी तुलना**",
-    "इस रिपोर्ट के लिए सत्यापित प्रतियोगी स्रोत URL उपलब्ध नहीं हैं। इसलिए किसी प्रतियोगी का नाम, मॉडल, कीमत या फीचर तथ्य के रूप में नहीं दिया जा रहा।",
+    "नीचे दिए गए वेब मार्केट रिसर्च अनुभाग में केवल खोज के दौरान प्राप्त स्रोतों से समर्थित प्रतियोगी जानकारी दी गई है। स्रोत न मिलने पर प्रतियोगी विवरण सत्यापित नहीं माना जाएगा।",
     "",
     "**ग्राहक समीक्षा**",
-    "इस रिपोर्ट के लिए सत्यापित ग्राहक समीक्षा डेटा उपलब्ध नहीं है। इसलिए ग्राहक रेटिंग या समीक्षा का सार प्रस्तुत नहीं किया जा रहा।",
+    "ग्राहक रेटिंग और समीक्षा का सार केवल तभी दिया जाएगा जब खोज में संबंधित समीक्षा पृष्ठ वास्तव में प्राप्त हुआ हो; अन्यथा समीक्षा डेटा उपलब्ध नहीं माना जाएगा।",
     "",
     "**अवसर और जोखिम**",
     "- **दिया गया तथ्य:** बिक्री मूल्य ₹" + price + " और प्रति यूनिट लागत ₹" + cost + " है; इनका सकल अंतर ₹" + difference + " है।",
@@ -75,31 +75,43 @@ const getSourceType = hostname => {
 };
 
 const extractSearchSources = message => {
+  const candidates = [];
   const executed = Array.isArray(message?.executed_tools) ? message.executed_tools : [];
-  const found = [];
   for (const tool of executed) {
-    const browserResults = Array.isArray(tool?.browser_results) ? tool.browser_results : [];
-    const searchResults = Array.isArray(tool?.search_results?.results) ? tool.search_results.results : [];
-    for (const item of [...browserResults, ...searchResults]) {
-      const url = String(item?.url || '').trim();
-      if (!/^https?:\/\//i.test(url)) continue;
-      let hostname = "";
-      try { hostname = new URL(url).hostname.replace(/^www\./, ""); } catch { continue; }
-      const rawDate = item?.published_date || item?.published_at || item?.date || item?.last_updated || item?.updated_at || null;
-      const parsedDate = rawDate ? new Date(rawDate) : null;
-      const validDate = parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : null;
-      const ageDays = validDate ? Math.max(0, Math.floor((Date.now() - new Date(validDate).getTime()) / 86400000)) : null;
-      const freshness = ageDays === null ? "तारीख उपलब्ध नहीं" : ageDays <= 180 ? "पिछले 6 महीनों में" : "6 महीने से पुराना";
-      found.push({
-        title: String(item?.title || url).trim().slice(0, 240),
-        url,
-        domain: hostname,
-        sourceType: getSourceType(hostname),
-        publishedDate: validDate,
-        freshness,
-        snippet: String(item?.content || item?.snippet || '').trim().slice(0, 900)
-      });
+    if (Array.isArray(tool?.browser_results)) candidates.push(...tool.browser_results);
+    if (Array.isArray(tool?.search_results?.results)) candidates.push(...tool.search_results.results);
+    if (Array.isArray(tool?.results)) candidates.push(...tool.results);
+  }
+  if (Array.isArray(message?.browser_results)) candidates.push(...message.browser_results);
+  if (Array.isArray(message?.search_results?.results)) candidates.push(...message.search_results.results);
+  if (Array.isArray(message?.citations)) candidates.push(...message.citations);
+  if (Array.isArray(message?.annotations)) {
+    for (const annotation of message.annotations) {
+      if (annotation?.url_citation) candidates.push(annotation.url_citation);
     }
+  }
+
+  const found = [];
+  for (const item of candidates) {
+    const citation = item?.url_citation || item;
+    const url = String(citation?.url || citation?.uri || '').trim();
+    if (!/^https?:\/\//i.test(url)) continue;
+    let hostname = "";
+    try { hostname = new URL(url).hostname.replace(/^www\./, ""); } catch { continue; }
+    const rawDate = citation?.published_date || citation?.published_at || citation?.date || citation?.last_updated || citation?.updated_at || null;
+    const parsedDate = rawDate ? new Date(rawDate) : null;
+    const validDate = parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+    const ageDays = validDate ? Math.max(0, Math.floor((Date.now() - new Date(validDate).getTime()) / 86400000)) : null;
+    const freshness = ageDays === null ? "तारीख उपलब्ध नहीं" : ageDays <= 180 ? "पिछले 6 महीनों में" : "6 महीने से पुराना";
+    found.push({
+      title: String(citation?.title || citation?.name || url).trim().slice(0, 240),
+      url,
+      domain: hostname,
+      sourceType: getSourceType(hostname),
+      publishedDate: validDate,
+      freshness,
+      snippet: String(citation?.content || citation?.snippet || citation?.description || '').trim().slice(0, 900)
+    });
   }
   const unique = [];
   const seen = new Set();
