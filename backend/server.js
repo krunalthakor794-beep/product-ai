@@ -136,7 +136,7 @@ IMPORTANT EVIDENCE RULES:
 
 Search the web for India-specific market context and real competing products relevant to the user's product and price range. Prefer official brand/manufacturer pages for specifications and listed prices, and credible market-research publishers for market-level trends. Search for review evidence only from identifiable retailer/review pages; do not claim reviews were checked if none were retrieved.
 
-Return ONLY a concise Hindi market-research addendum with these headings: **बाजार के संकेत**, **प्रतियोगी उत्पाद**, **ग्राहक समीक्षा के प्रमाण**, **लक्षित ग्राहक से जुड़ी परिकल्पना**. Include only claims supported by pages actually retrieved. For each competitor, state its brand/model and listed price only when explicitly shown in a retrieved page; otherwise omit the price. Do not repeat financial calculations or make a final launch recommendation. Mention when evidence is unavailable. Cite claims using the browser's citation format where available. Do not invent citations or URLs.
+Return ONLY a concise Hindi market-research addendum with these headings: **बाजार के संकेत**, **प्रतियोगी उत्पाद**, **ग्राहक समीक्षा के प्रमाण**, **लक्षित ग्राहक से जुड़ी परिकल्पना**. Include only claims supported by pages actually retrieved. For each competitor, state its brand/model and listed price only when explicitly shown in a retrieved page; otherwise omit the price. Do not repeat financial calculations or make a final launch recommendation. Mention when evidence is unavailable. Cite claims using the browser's citation format where available. Do not invent citations or URLs.`
 
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
