@@ -188,14 +188,16 @@ const walkJson = (value, visit, depth = 0) => {
 };
 
 const readMeta = (html, key) => {
-  const escaped = key.replaceAll(".", "\\.").replaceAll(":", "\\:");
-  const patterns = [
-    new RegExp("<meta[^>]+(?:property|name)=['\\\"]" + escaped + "['\\\"][^>]+content=['\\\"]([^'\\\"]*)['\\\"][^>]*>", "i"),
-    new RegExp("<meta[^>]+content=['\\\"]([^'\\\"]*)['\\"][^>]+(?:property|name)=['\\\"]" + escaped + "['\\\"][^>]*>", "i")
-  ];
-  for (const pattern of patterns) {
-    const match = html.match(pattern);
-    if (match) return decodeHtml(match[1]).trim();
+  const tags = String(html || "").match(/<meta\\b[^>]*>/gi) || [];
+  const wanted = String(key || "").toLowerCase();
+  for (const tag of tags) {
+    const attrs = {};
+    tag.replace(/([:\\w-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g, (_, name, doubleQuoted, singleQuoted, bare) => {
+      attrs[name.toLowerCase()] = doubleQuoted ?? singleQuoted ?? bare ?? "";
+      return "";
+    });
+    const metaKey = String(attrs.property || attrs.name || attrs.itemprop || "").toLowerCase();
+    if (metaKey === wanted) return decodeHtml(attrs.content || "").trim();
   }
   return "";
 };
