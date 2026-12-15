@@ -89,8 +89,25 @@ const extractSearchSources = message => {
   if (Array.isArray(message?.annotations)) {
     for (const annotation of message.annotations) {
       if (annotation?.url_citation) candidates.push(annotation.url_citation);
+      else if (annotation?.url) candidates.push(annotation);
     }
   }
+
+  // Search provider metadata shapes vary; walk structured objects, never generated text.
+  const visited = new Set();
+  const walk = (node, depth = 0) => {
+    if (!node || depth > 6 || typeof node !== "object" || visited.has(node)) return;
+    visited.add(node);
+    if (Array.isArray(node)) {
+      for (const value of node) walk(value, depth + 1);
+      return;
+    }
+    if (node.url_citation && typeof node.url_citation === "object") candidates.push(node.url_citation);
+    else if (typeof node.url === "string" && /^https?:\\/\\//i.test(node.url) &&
+      (node.title || node.name || node.snippet || node.cited_text || node.content || node.description)) candidates.push(node);
+    for (const value of Object.values(node)) walk(value, depth + 1);
+  };
+  walk(message);
 
   const found = [];
   for (const item of candidates) {
@@ -111,7 +128,7 @@ const extractSearchSources = message => {
       sourceType: getSourceType(hostname),
       publishedDate: validDate,
       freshness,
-      snippet: String(citation?.content || citation?.snippet || citation?.description || '').trim().slice(0, 900)
+      snippet: String(citation?.cited_text || citation?.text || citation?.content || citation?.snippet || citation?.description || '').trim().slice(0, 900)
     });
   }
   const unique = [];
@@ -123,6 +140,40 @@ const extractSearchSources = message => {
     if (unique.length >= 8) break;
   }
   return unique;
+};
+
+// Market research is rendered from retrieved source metadata only, not free-form
+// model prose. This prevents unsupported audience claims and fabricated citations.
+const buildEvidenceResearch = sources => {
+  if (!sources.length) return [
+    "**स्रोत सत्यापन उपलब्ध नहीं**",
+    "इस अनुरोध में ब्राउज़र से सत्यापित URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमत, फीचर, रेटिंग, समीक्षा या बाजार मांग के दावे नहीं दिखाए जा रहे हैं।",
+    "लक्षित ग्राहक की मांग जानने के लिए सीधे उसी ग्राहक वर्ग से निष्पक्ष प्रतिक्रिया लेना आवश्यक है।"
+  ].join("\\n");
+  const lines = [
+    "**प्राप्त वेब स्रोत**",
+    "नीचे केवल इस अनुरोध में मिले स्रोतों का रिकॉर्ड है। शीर्षक या Snippet अपने-आप किसी दावे, कीमत, फीचर या ग्राहक मांग का प्रमाण नहीं है; मूल पेज खोलकर जानकारी जाँचें।",
+    ""
+  ];
+  sources.forEach((source, index) => {
+    lines.push(`**स्रोत ${index + 1}: ${source.title}**`);
+    lines.push(`- डोमेन: ${source.domain}`);
+    lines.push(`- स्रोत प्रकार: ${source.sourceType}`);
+    lines.push(`- प्रकाशित तारीख: ${source.publishedDate ? new Date(source.publishedDate).toLocaleDateString("en-IN", { timeZone: "UTC" }) : "उपलब्ध नहीं"}`);
+    lines.push(`- ताज़गी: ${source.freshness}`);
+    if (source.snippet) lines.push(`- खोज में मिला अंश: ${source.snippet}`);
+    lines.push(`- मूल URL: ${source.url}`);
+    lines.push("");
+  });
+  lines.push("**लक्षित ग्राहक के बारे में सीमा**");
+  lines.push("इन सामान्य वेब स्रोतों से College student की खरीद-इच्छा, पसंद या मांग सिद्ध नहीं होती, जब तक स्रोत सीधे इसी ग्राहक वर्ग और उत्पाद श्रेणी का अध्ययन न करे।");
+  lines.push("");
+  lines.push("**ग्राहक समीक्षा के बारे में सीमा**");
+  lines.push("किसी दूसरे मॉडल या सामान्य खरीदारों की रेटिंग को College student की राय नहीं माना जाएगा। समीक्षा तभी प्रासंगिक है जब उसी उत्पाद का वास्तविक समीक्षा पेज मिला हो; समीक्षा लेखक का ग्राहक-वर्ग अज्ञात हो सकता है।");
+  lines.push("");
+  lines.push("**प्रतियोगी कीमत और फीचर**");
+  lines.push("इस रिपोर्ट में कोई कीमत या फीचर स्वतः प्रमाणित नहीं माना गया है। इन्हें तभी दर्ज करें जब ऊपर दिए गए मूल स्रोत पेज पर उसी मॉडल के साथ स्पष्ट रूप से दिखें।");
+  return lines.join("\\n");
 };
 
 const server = http.createServer(async (req, res) => {
@@ -226,7 +277,7 @@ Return ONLY a concise Hindi market-research addendum with these headings: **ब�
     const generatedMarketResearch = message?.content?.trim() || "";
     if (!generatedMarketResearch) return send(req, res, 502, { error: "Groq returned an empty response." });
     const sources = extractSearchSources(message);
-    const marketResearch = sources.length ? generatedMarketResearch : "**स्रोत सत्यापन उपलब्ध नहीं**\nइस अनुरोध में ब्राउज़र से जाँचने योग्य स्रोत URL नहीं मिले। इसलिए प्रतियोगी कीमत, फीचर, रेटिंग, समीक्षा या बाजार मांग के दावे नहीं दिखाए जा रहे हैं। कृपया बाद में दोबारा प्रयास करें या स्रोत लिंक स्वयं जोड़ें।";
+    const marketResearch = buildEvidenceResearch(sources);
     const analysis = buildSafeReport({ name, price, cost, audience: audienceInput, hasSources: sources.length > 0 });
     const researchNote = sources.length
       ? "वेब खोज से कुछ स्रोत मिले हैं। नीचे दिए गए स्रोतों के आधार पर बाजार संकेत देखें; यह स्थानीय ग्राहक मांग का प्रमाण नहीं है।"
