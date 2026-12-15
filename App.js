@@ -48,6 +48,32 @@ export default function App() {
   const [marketSources, setMarketSources] = useState([]);
   const [searchQueries, setSearchQueries] = useState([]);
   const [searchSuggestions, setSearchSuggestions] = useState([]);
+  const [calc, setCalc] = useState({ camera: "", dvr: "", hdd: "", accessories: "", installation: "", delivery: "", other: "", selling: "", feePercent: "", warranty: "", gst: "", targetMargin: "" });
+  const setCalcField = (key, value) => setCalc(prev => ({ ...prev, [key]: value }));
+  const calcFields = [
+    ["camera", "कैमरों की कुल लागत", "Camera cost"],
+    ["dvr", "DVR की लागत", "DVR cost"],
+    ["hdd", "1TB HDD की लागत", "1TB HDD cost"],
+    ["accessories", "केबल, SMPS और एक्सेसरीज़", "Cables, SMPS & accessories"],
+    ["installation", "इंस्टॉलेशन / लेबर", "Installation / labour"],
+    ["delivery", "डिलीवरी / ट्रांसपोर्ट", "Delivery / transport"],
+    ["other", "अन्य खर्च", "Other costs"],
+    ["warranty", "वारंटी / रिटर्न रिज़र्व", "Warranty / returns reserve"]
+  ];
+  const calcNumber = key => calc[key].trim() === "" ? null : Number(calc[key]);
+  const calcValuesValid = [...calcFields.map(([key]) => key), "selling", "feePercent", "gst", "targetMargin"].every(key => calc[key].trim() === "" || (Number.isFinite(Number(calc[key])) && Number(calc[key]) >= 0));
+  const calcCostComplete = calcFields.every(([key]) => calc[key].trim() !== "");
+  const calcTotalCost = calcCostComplete ? calcFields.reduce((sum, [key]) => sum + Number(calc[key]), 0) : null;
+  const calcSelling = calcNumber("selling");
+  const calcFeePercent = calcNumber("feePercent") || 0;
+  const calcProfit = calcTotalCost !== null && calcSelling !== null ? calcSelling - calcTotalCost - (calcSelling * calcFeePercent / 100) : null;
+  const calcMargin = calcProfit !== null && calcSelling > 0 ? calcProfit / calcSelling * 100 : null;
+  const calcGst = calcNumber("gst");
+  const calcCustomerPrice = calcSelling !== null && calcGst !== null ? calcSelling * (1 + calcGst / 100) : null;
+  const calcTargetMargin = calcNumber("targetMargin");
+  const calcSuggestedPrice = calcTotalCost !== null && calcTargetMargin !== null && calcTargetMargin + calcFeePercent < 100
+    ? calcTotalCost / (1 - (calcTargetMargin + calcFeePercent) / 100) : null;
+
   const [error, setError] = useState("");
   const hi = language === "hi";
   const t = (h, e) => hi ? h : e;
@@ -293,6 +319,37 @@ export default function App() {
           </View>
         </View>}
 
+
+        <View style={s.card}>
+          <Text style={s.sectionTitle}>{t("CCTV Business Profit Calculator", "CCTV Business Profit Calculator")}</Text>
+          <Text style={s.body}>{t("एक पूरे 4-कैमरा सेट की प्रति यूनिट लागत भरें। सभी लागतें GST से पहले भरें, यदि खरीद पर GST का Input Tax Credit नहीं मिलता तो GST सहित लागत भरें।", "Enter costs for one complete 4-camera kit. Enter costs before GST; if you cannot claim input tax credit on purchases, enter costs including GST.")}</Text>
+          {calcFields.map(([key, hiLabel, enLabel]) => (
+            <View key={key}>
+              <Text style={s.label}>{t(hiLabel + " (₹)", enLabel + " (₹)")}</Text>
+              <TextInput value={calc[key]} onChangeText={value => setCalcField(key, value)} keyboardType="numeric" placeholder={t("राशि भरें — अज्ञात हो तो खाली रखें", "Enter amount — leave blank if unknown")} style={s.input} />
+            </View>
+          ))}
+          <Text style={s.label}>{t("पेमेंट / प्लेटफ़ॉर्म फीस (%) — वैकल्पिक", "Payment / platform fee (%) — optional")}</Text>
+          <TextInput value={calc.feePercent} onChangeText={value => setCalcField("feePercent", value)} keyboardType="numeric" placeholder="0" style={s.input} />
+          <Text style={s.label}>{t("बेचने की कीमत (GST से पहले ₹)", "Selling price (₹ before GST)")}</Text>
+          <TextInput value={calc.selling} onChangeText={value => setCalcField("selling", value)} keyboardType="numeric" placeholder={t("अज्ञात हो तो खाली रखें", "Leave blank if unknown")} style={s.input} />
+          <Text style={s.label}>{t("बिक्री पर GST (%) — वैकल्पिक", "GST on sale (%) — optional")}</Text>
+          <TextInput value={calc.gst} onChangeText={value => setCalcField("gst", value)} keyboardType="numeric" placeholder={t("HSN/SAC के अनुसार पुष्टि करके भरें", "Enter only after confirming the applicable rate")} style={s.input} />
+          <Text style={s.label}>{t("लक्ष्य Profit Margin (%) — वैकल्पिक", "Target profit margin (%) — optional")}</Text>
+          <TextInput value={calc.targetMargin} onChangeText={value => setCalcField("targetMargin", value)} keyboardType="numeric" placeholder="जैसे 20" style={s.input} />
+          {!calcValuesValid ? <Text style={s.error}>{t("कृपया खाली छोड़ें या 0 अथवा उससे बड़ी सही संख्या भरें।", "Enter valid non-negative numbers or leave fields blank.")}</Text> : null}
+          <View style={s.calcResults}>
+            <Text style={s.sourcesTitle}>{t("गणना का परिणाम", "Calculation results")}</Text>
+            <View style={s.calcLine}><Text style={s.calcLabel}>{t("कुल लागत", "Total cost")}</Text><Text style={s.calcValue}>{calcTotalCost !== null && calcValuesValid ? "₹" + calcTotalCost.toLocaleString("en-IN", {maximumFractionDigits:2}) : t("सभी लागत भरें", "Complete all costs")}</Text></View>
+            <View style={s.calcLine}><Text style={s.calcLabel}>{t("पेमेंट / प्लेटफ़ॉर्म फीस", "Payment / platform fee")}</Text><Text style={s.calcValue}>{calcSelling !== null && calcValuesValid ? "₹" + (calcSelling * calcFeePercent / 100).toLocaleString("en-IN", {maximumFractionDigits:2}) : "—"}</Text></View>
+            <View style={s.calcLine}><Text style={s.calcLabel}>{t("अनुमानित मुनाफा (प्रति सेट)", "Estimated profit (per kit)")}</Text><Text style={s.calcValue}>{calcProfit !== null && calcValuesValid ? "₹" + calcProfit.toLocaleString("en-IN", {maximumFractionDigits:2}) : t("लागत और बिक्री कीमत भरें", "Enter costs and selling price")}</Text></View>
+            <View style={s.calcLine}><Text style={s.calcLabel}>{t("Profit Margin", "Profit Margin")}</Text><Text style={s.calcValue}>{calcMargin !== null && calcValuesValid ? calcMargin.toFixed(2) + "%" : "—"}</Text></View>
+            <View style={s.calcLine}><Text style={s.calcLabel}>{t("GST सहित ग्राहक कीमत", "Customer price including GST")}</Text><Text style={s.calcValue}>{calcCustomerPrice !== null && calcValuesValid ? "₹" + calcCustomerPrice.toLocaleString("en-IN", {maximumFractionDigits:2}) : "—"}</Text></View>
+            <View style={s.calcLine}><Text style={s.calcLabel}>{t("लक्ष्य मार्जिन के लिए बिक्री कीमत (GST से पहले)", "Selling price for target margin (before GST)")}</Text><Text style={s.calcValue}>{calcSuggestedPrice !== null && calcValuesValid ? "₹" + calcSuggestedPrice.toLocaleString("en-IN", {maximumFractionDigits:2}) : "—"}</Text></View>
+          </View>
+          <Text style={s.disclaimer}>{t("सटीक कुल लागत और मुनाफे के लिए हर लागत भरना ज़रूरी है। खाली लागत को शून्य नहीं माना जाता। मुनाफा अनुमान है; इसमें GST, आयकर, किराया/वेतन और अन्य दर्ज न किए गए खर्च शामिल नहीं हैं। GST दर HSN/SAC के अनुसार सत्यापित करें।", "All cost fields must be completed for a reliable total; blank costs are not treated as zero. Profit is an estimate and excludes income tax, rent/payroll and unentered expenses. Verify the GST rate for the applicable HSN/SAC.")}</Text>
+        </View>
+
         <View style={s.footer}>
           <Text style={s.footerText}>Product AI · {t("आपके बिज़नेस का स्मार्ट साथी", "Your smart business companion")}</Text>
           <Text style={s.footerText}>{t("Premium: ₹199/महीना (जल्द)", "Premium: ₹199/month (coming soon)")}</Text>
@@ -359,6 +416,10 @@ const s = StyleSheet.create({
   sourceUrl: { color: "#8491A5", fontSize: 10, marginTop: 3 },
   sourceMeta: { color: "#64748B", fontSize: 11, lineHeight: 16, marginTop: 3 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  calcResults: { backgroundColor: "#F1F6FD", borderRadius: 12, padding: 13, marginTop: 18 },
+  calcLine: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "#DCE7F5" },
+  calcLabel: { color: "#475569", fontSize: 12, flex: 1 },
+  calcValue: { color: "#173B73", fontSize: 13, fontWeight: "800", textAlign: "right", flex: 1 },
   footer: { alignItems: "center", padding: 10 },
   footerText: { color: "#8491A5", fontSize: 11, marginTop: 4 }
 });
