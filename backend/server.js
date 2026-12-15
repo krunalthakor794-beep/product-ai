@@ -333,9 +333,10 @@ const enrichSourcesWithPages = async sources => {
 
 const searchIndependentWeb = async (product, price) => {
   const queries = [
-    product + " India competitors price official product",
-    product + " India price specifications review",
-    product + " India customer reviews ratings"
+    product + " India official brand product price specifications",
+    product + " India alternatives under Rs " + price + " competitor models price",
+    product + " India retailer product listing price ratings reviews",
+    product + " India comparison review competing models"
   ];
   const all = [];
   for (const query of queries) {
