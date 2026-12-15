@@ -335,7 +335,7 @@ const searchIndependentWeb = async (product, price, productDetails = "") => {
   const detailText = String(productDetails || "").trim();
   const lowerProduct = (normalizedProduct + " " + detailText).toLowerCase();
   const isCctv = /cctv|security camera|surveillance camera|ip camera|wifi camera/.test(lowerProduct);
-  const isCctvKit = isCctv && /4\s*(?:camera|cam)|four\\s*camera/.test(lowerProduct) && /1\s*tb/.test(lowerProduct) && /dvr/.test(lowerProduct);
+  const isCctvKit = isCctv && /4\s*(?:camera|cam)|four\s*camera/.test(lowerProduct) && /1\s*tb/.test(lowerProduct) && /dvr/.test(lowerProduct);
   const productTerms = isCctvKit
     ? ["4 camera CCTV complete kit", "4 camera DVR 1TB HDD combo", "4 camera surveillance system"]
     : isCctv ? ["CCTV camera", "security camera", "IP camera", "WiFi CCTV camera"] : [normalizedProduct];
@@ -612,7 +612,7 @@ Return ONLY a concise Hindi market-research addendum with these headings: **เคฌเ
         extractedSources = independentSources;
         independentSearchUsed = true;
       }
-    } else if (/cctv|security camera|surveillance camera/i.test(name + " " + productDetails) && /4\s*(?:camera|cam)|four\\s*camera/i.test(productDetails) && /1\s*tb/i.test(productDetails)) {
+    } else if (/cctv|security camera|surveillance camera/i.test(name + " " + productDetails) && /4\s*(?:camera|cam)|four\s*camera/i.test(productDetails) && /1\s*tb/i.test(productDetails)) {
       const independentSources = await searchIndependentWeb(name, price, productDetails);
       if (independentSources.length) {
         const merged = [...extractedSources, ...independentSources];
