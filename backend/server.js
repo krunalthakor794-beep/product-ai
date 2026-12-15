@@ -188,11 +188,11 @@ const walkJson = (value, visit, depth = 0) => {
 };
 
 const readMeta = (html, key) => {
-  const tags = String(html || "").match(/<meta\\b[^>]*>/gi) || [];
+  const tags = String(html || "").match(/<meta\b[^>]*>/gi) || [];
   const wanted = String(key || "").toLowerCase();
   for (const tag of tags) {
     const attrs = {};
-    tag.replace(/([:\\w-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g, (_, name, doubleQuoted, singleQuoted, bare) => {
+    tag.replace(/([:\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g, (_, name, doubleQuoted, singleQuoted, bare) => {
       attrs[name.toLowerCase()] = doubleQuoted ?? singleQuoted ?? bare ?? "";
       return "";
     });
