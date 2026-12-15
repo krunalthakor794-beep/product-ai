@@ -400,10 +400,10 @@ const searchIndependentWeb = async (product, price) => {
     const host = String(source.domain || "").toLowerCase();
     const title = String(source.title || "").toLowerCase();
     let value = 0;
-    if (/amazon\\.in|flipkart\\.com/.test(host)) value += 5;
-    if (/mi\\.com|boat-lifestyle\\.com|fireboltt\\.com|noise\\.com/.test(host)) value += 6;
+    if (/amazon\.in|flipkart\.com/.test(host)) value += 5;
+    if (/mi\.com|boat-lifestyle\.com|fireboltt\.com|noise\.com/.test(host)) value += 6;
     if (/price|smartwatch|watch|model|specification/.test(title)) value += 2;
-    if (/best .*under|category|q\\//.test(title + " " + source.url)) value -= 3;
+    if (/best .*under|category|q\//.test(title + " " + source.url)) value -= 3;
     return value;
   };
   return unique.sort((a, b) => score(b) - score(a)).slice(0, 12);
