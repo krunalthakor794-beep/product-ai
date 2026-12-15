@@ -217,18 +217,20 @@ const extractProductPageEvidence = html => {
       });
     } catch {}
   }
-  const product = products[0] || null;
+  const product = products.find(item => item.name || item.brand || item.offers) || products[0] || null;
   const offerList = product ? (Array.isArray(product.offers) ? product.offers : product.offers ? [product.offers] : []) : [];
   const offer = offerList.find(item => item && (item.price !== undefined || item.priceSpecification?.price !== undefined)) || offerList[0] || null;
-  const rawPrice = offer?.price ?? offer?.priceSpecification?.price ??
-    readMeta(html, "product:price:amount") ?? readMeta(html, "og:price:amount") ?? readMeta(html, "price");
-  const price = rawPrice !== null && rawPrice !== undefined && /^\d+(?:[.,]\d+)?$/.test(String(rawPrice).trim())
-    ? Number(String(rawPrice).replace(",", ".")) : null;
-  const currency = offer?.priceCurrency || readMeta(html, "product:price:currency") ||
-    readMeta(html, "og:price:currency") || null;
+  const meta = key => readMeta(html, key);
+  const first = (...values) => values.find(value => value !== null && value !== undefined && String(value).trim() !== "") ?? null;
+  const rawPrice = first(offer?.price, offer?.priceSpecification?.price,
+    meta("product:price:amount"), meta("og:price:amount"), meta("price"), meta("itemprop:price"));
+  const price = rawPrice !== null && /^\d+(?:[.,]\d+)?$/.test(String(rawPrice).replace(/,/g, "").trim())
+    ? Number(String(rawPrice).replace(/,/g, "").replace(",", ".").trim()) : null;
+  const currency = first(offer?.priceCurrency, meta("product:price:currency"),
+    meta("og:price:currency"), meta("priceCurrency"), meta("pricecurrency"));
   const brandValue = product?.brand;
-  const brand = typeof brandValue === "string" ? brandValue : brandValue?.name ||
-    readMeta(html, "product:brand") || null;
+  const brand = first(typeof brandValue === "string" ? brandValue : brandValue?.name,
+    meta("product:brand"), meta("brand"));
   const properties = Array.isArray(product?.additionalProperty)
     ? product.additionalProperty.map(item => {
         const name = item?.name || item?.propertyID;
@@ -236,11 +238,10 @@ const extractProductPageEvidence = html => {
         return name && value !== undefined ? String(name) + ": " + String(value) : "";
       }).filter(Boolean).slice(0, 10) : [];
   const aggregate = product?.aggregateRating || null;
-  const ratingValue = aggregate?.ratingValue !== undefined && Number.isFinite(Number(aggregate.ratingValue))
-    ? Number(aggregate.ratingValue) : null;
-  const ratingCountRaw = aggregate?.ratingCount ?? aggregate?.reviewCount ?? null;
-  const ratingCount = ratingCountRaw !== null && Number.isFinite(Number(ratingCountRaw))
-    ? Number(ratingCountRaw) : null;
+  const ratingValueRaw = first(aggregate?.ratingValue, meta("ratingValue"), meta("rating"));
+  const ratingValue = ratingValueRaw !== null && Number.isFinite(Number(ratingValueRaw)) ? Number(ratingValueRaw) : null;
+  const ratingCountRaw = first(aggregate?.ratingCount, aggregate?.reviewCount, meta("ratingCount"), meta("reviewCount"));
+  const ratingCount = ratingCountRaw !== null && Number.isFinite(Number(ratingCountRaw)) ? Number(ratingCountRaw) : null;
   const reviewItems = Array.isArray(product?.review) ? product.review : product?.review ? [product.review] : [];
   const reviewEvidence = reviewItems.slice(0, 3).map(review => ({
     title: flattenText(review?.name || ""),
@@ -249,21 +250,24 @@ const extractProductPageEvidence = html => {
       ? Number(review.reviewRating.ratingValue) : null,
     date: review?.datePublished || null
   })).filter(review => review.title || review.body || review.rating !== null);
-  const description = flattenText(product?.description || readMeta(html, "description") || readMeta(html, "og:description"));
-  const title = flattenText(product?.name || readMeta(html, "og:title") || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "");
-  const productName = product?.name || readMeta(html, "product:name") || null;
-  const dateValue = product?.dateModified || product?.datePublished || dates[0] ||
-    readMeta(html, "article:modified_time") || readMeta(html, "article:published_time");
+  const description = flattenText(first(product?.description, meta("description"), meta("og:description")) || "");
+  const title = flattenText(first(product?.name, meta("og:title"), meta("twitter:title"),
+    (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1], "") || "");
+  const productName = first(product?.name, meta("product:name"), meta("og:product:name"), meta("twitter:title"));
+  const dateValue = first(product?.dateModified, product?.datePublished, dates[0],
+    meta("article:modified_time"), meta("article:published_time"), meta("datePublished"));
   const parsedDate = dateValue ? new Date(dateValue) : null;
   const date = parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : null;
   const hasProductEvidence = Boolean(product || rawPrice || brand || productName);
+  const evidenceStatus = product ? "structured-product-data" :
+    (rawPrice !== null || brand || productName ? "product-meta-data" :
+      (title || description ? "page-metadata-only" : "page-content-unavailable"));
   return {
     pageTitle: title || null, productName: productName ? String(productName).slice(0, 180) : null,
     brand: brand ? String(brand).slice(0, 100) : null, price, currency,
-    availability: offer?.availability ? String(offer.availability).split("/").pop() : null,
+    availability: first(offer?.availability, meta("product:availability")),
     description: description || null, features: properties,
-    ratingValue, ratingCount, reviewEvidence, pageDate: date,
-    evidenceStatus: product ? "structured-product-data" : (hasProductEvidence ? "product-meta-data" : (title || description ? "page-metadata-only" : "page-content-unavailable"))
+    ratingValue, ratingCount, reviewEvidence, pageDate: date, evidenceStatus
   };
 };
 
