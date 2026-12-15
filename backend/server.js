@@ -205,9 +205,9 @@ const readMeta = (html, key) => {
 const extractProductPageEvidence = html => {
   const products = [];
   const dates = [];
-  const scripts = html.match(/<script[^>]*type=["']application\\/ld\\+json["'][^>]*>[\\s\\S]*?<\\/script>/gi) || [];
+  const scripts = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
   for (const script of scripts) {
-    const raw = script.replace(/^<script[^>]*>/i, "").replace(/<\\/script>$/i, "").trim();
+    const raw = script.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, "").trim();
     try {
       const json = JSON.parse(raw);
       walkJson(json, node => {
@@ -222,7 +222,7 @@ const extractProductPageEvidence = html => {
   const offer = offerList.find(item => item && (item.price !== undefined || item.priceSpecification?.price !== undefined)) || offerList[0] || null;
   const rawPrice = offer?.price ?? offer?.priceSpecification?.price ??
     readMeta(html, "product:price:amount") ?? readMeta(html, "og:price:amount") ?? readMeta(html, "price");
-  const price = rawPrice !== null && rawPrice !== undefined && /^\\d+(?:[.,]\\d+)?$/.test(String(rawPrice).trim())
+  const price = rawPrice !== null && rawPrice !== undefined && /^\d+(?:[.,]\d+)?$/.test(String(rawPrice).trim())
     ? Number(String(rawPrice).replace(",", ".")) : null;
   const currency = offer?.priceCurrency || readMeta(html, "product:price:currency") ||
     readMeta(html, "og:price:currency") || null;
@@ -236,7 +236,7 @@ const extractProductPageEvidence = html => {
         return name && value !== undefined ? String(name) + ": " + String(value) : "";
       }).filter(Boolean).slice(0, 8) : [];
   const description = flattenText(product?.description || readMeta(html, "description") || readMeta(html, "og:description"));
-  const title = flattenText(product?.name || readMeta(html, "og:title") || (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || "");
+  const title = flattenText(product?.name || readMeta(html, "og:title") || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "");
   const productName = product?.name || readMeta(html, "product:name") || null;
   const dateValue = product?.dateModified || product?.datePublished || dates[0] ||
     readMeta(html, "article:modified_time") || readMeta(html, "article:published_time");
@@ -259,8 +259,8 @@ const isSafeResearchUrl = value => {
     const host = url.hostname.toLowerCase();
     return !(
       host === "localhost" || host === "::1" || host.endsWith(".localhost") ||
-      /^(127\\.|10\\.|192\\.168\\.|169\\.254\\.|0\\.)/.test(host) ||
-      /^172\\.(1[6-9]|2[0-9]|3[01])\\./.test(host)
+      /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host) ||
+      /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)
     );
   } catch { return false; }
 };
@@ -288,7 +288,7 @@ const fetchSourcePage = async source => {
     }
     const type = response?.headers.get("content-type") || "";
     const length = Number(response?.headers.get("content-length") || 0);
-    if (!response?.ok || !/text\\/html|application\\/xhtml\\+xml/i.test(type) || (length && length > 1500000)) {
+    if (!response?.ok || !/text\/html|application\/xhtml\+xml/i.test(type) || (length && length > 1500000)) {
       return { ...source, pageEvidence: { evidenceStatus: "page-fetch-unavailable", httpStatus: response?.status || null } };
     }
     const html = await response.text();
