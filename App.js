@@ -35,7 +35,8 @@ const sourceFreshness = source => {
 
 export default function App() {
   const [language, setLanguage] = useState("hi");
-  const [product, setProduct] = useState("CCTV Camera");
+  const [product, setProduct] = useState("4 Camera CCTV Complete Kit");
+  const [productDetails, setProductDetails] = useState("4 cameras + DVR + 1TB HDD + accessories");
   const [price, setPrice] = useState("");
   const [cost, setCost] = useState("");
   const [audience, setAudience] = useState("");
@@ -52,14 +53,14 @@ export default function App() {
   const t = (h, e) => hi ? h : e;
 
   async function analyze() {
-    if (!product.trim() || !price.trim() || !cost.trim() || !audience.trim()) {
-      setError(t("कृपया प्रोडक्ट का नाम, बेचने की कीमत, लागत और लक्षित ग्राहक भरें।", "Please enter product name, selling price, cost and target audience."));
+    if (!product.trim()) {
+      setError(t("कृपया प्रोडक्ट का नाम भरें।", "Please enter a product name."));
       return;
     }
-    const sellingPrice = Number(price);
-    const unitCost = Number(cost);
-    if (!Number.isFinite(sellingPrice) || sellingPrice <= 0 || !Number.isFinite(unitCost) || unitCost < 0) {
-      setError(t("कीमत और लागत सही संख्या में भरें।", "Enter a valid selling price and cost."));
+    const sellingPrice = price.trim() === "" ? null : Number(price);
+    const unitCost = cost.trim() === "" ? null : Number(cost);
+    if ((sellingPrice !== null && (!Number.isFinite(sellingPrice) || sellingPrice <= 0)) || (unitCost !== null && (!Number.isFinite(unitCost) || unitCost < 0))) {
+      setError(t("कीमत और लागत खाली छोड़ें या सही संख्या भरें।", "Leave price/cost blank or enter valid numbers."));
       return;
     }
 
@@ -76,7 +77,7 @@ export default function App() {
       const response = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ product: product.trim(), price: sellingPrice, cost: unitCost, audience: audience.trim() })
+        body: JSON.stringify({ product: product.trim(), productDetails: productDetails.trim(), price: sellingPrice, cost: unitCost, audience: audience.trim() })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.details ? `${data.error || "AI provider error"}: ${data.details}` : data.error || "Analysis request failed.");
@@ -130,12 +131,14 @@ export default function App() {
         <View style={s.card}>
           <Text style={s.label}>{t("प्रोडक्ट का नाम", "Product name")}</Text>
           <TextInput value={product} onChangeText={setProduct} placeholder={t("जैसे: CCTV Camera", "e.g. CCTV Camera")} style={s.input} />
-          <Text style={s.label}>{t("बेचने की कीमत (₹)", "Selling price (₹)")}</Text>
-          <TextInput value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="999" style={s.input} />
-          <Text style={s.label}>{t("खरीद / बनाने की लागत (₹)", "Buying / production cost (₹)")}</Text>
-          <TextInput value={cost} onChangeText={setCost} keyboardType="numeric" placeholder="500" style={s.input} />
-          <Text style={s.label}>{t("Target ग्राहक (ज़रूरी)", "Target audience (required)")}</Text>
-          <TextInput value={audience} onChangeText={setAudience} placeholder={t("जैसे: कॉलेज स्टूडेंट", "e.g. College students")} style={s.input} />
+          <Text style={s.label}>{t("प्रोडक्ट की जानकारी / सेट में क्या है", "Product details / what is included")}</Text>
+          <TextInput value={productDetails} onChangeText={setProductDetails} placeholder={t("जैसे: 4 कैमरे + DVR + 1TB HDD + केबल", "e.g. 4 cameras + DVR + 1TB HDD + cables")} style={s.input} />
+          <Text style={s.label}>{t("बेचने की कीमत (₹) — पता न हो तो खाली छोड़ें", "Selling price (₹) — leave blank if unknown")}</Text>
+          <TextInput value={price} onChangeText={setPrice} keyboardType="numeric" placeholder={t("अज्ञात / खाली छोड़ें", "Unknown / leave blank")} style={s.input} />
+          <Text style={s.label}>{t("खरीद / बनाने की लागत (₹) — पता न हो तो खाली छोड़ें", "Buying / production cost (₹) — leave blank if unknown")}</Text>
+          <TextInput value={cost} onChangeText={setCost} keyboardType="numeric" placeholder={t("अज्ञात / खाली छोड़ें", "Unknown / leave blank")} style={s.input} />
+          <Text style={s.label}>{t("Target ग्राहक (वैकल्पिक)", "Target audience (optional)")}</Text>
+          <TextInput value={audience} onChangeText={setAudience} placeholder={t("पता न हो तो खाली छोड़ें", "Leave blank if unknown")} style={s.input} />
           <TouchableOpacity style={[s.primary, loading && s.primaryDisabled]} onPress={analyze} disabled={loading}>
             {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.primaryText}>{t("AI रिपोर्ट बनाएं", "Generate AI report")}</Text>}
           </TouchableOpacity>
@@ -146,12 +149,14 @@ export default function App() {
         {report && <View style={s.card}>
           <Text style={s.sectionTitle}>{t("आपकी शुरुआती रिपोर्ट", "Your starter report")}</Text>
           <Text style={s.productName}>{product}</Text>
-          <View style={s.metricRow}>
-            <View style={s.metric}><Text style={s.metricValue}>₹{profit.toLocaleString("en-IN")}</Text><Text style={s.metricLabel}>{t("प्रति यूनिट अंतर", "Gross per-unit difference")}</Text></View>
-            <View style={s.metric}><Text style={s.metricValue}>{margin}%</Text><Text style={s.metricLabel}>{t("ग्रॉस मार्जिन", "Gross margin")}</Text></View>
-          </View>
+          {profit !== null ? (
+            <View style={s.metricRow}>
+              <View style={s.metric}><Text style={s.metricValue}>₹{profit.toLocaleString("en-IN")}</Text><Text style={s.metricLabel}>{t("प्रति यूनिट सकल अंतर", "Gross per-unit difference")}</Text></View>
+              <View style={s.metric}><Text style={s.metricValue}>{margin}%</Text><Text style={s.metricLabel}>{t("ग्रॉस मार्जिन", "Gross margin")}</Text></View>
+            </View>
+          ) : <Text style={s.body}>{t("कीमत/लागत उपलब्ध नहीं — वित्तीय गणना नहीं की गई।", "Price/cost unknown — no financial calculation was made.")}</Text>}
           <Text style={s.body}>{t("अगला कदम: अपने लक्षित ग्राहकों से निष्पक्ष प्रतिक्रिया लें और खर्च/आपूर्तिकर्ता की जानकारी मिलने के बाद छोटा, जोखिम-सीमित परीक्षण तय करें।", "Next: gather unbiased feedback from target customers, then plan a risk-limited test after confirming costs and supplier terms.")}</Text>
-          {audience ? <Text style={s.body}>{t("Target ग्राहक: ", "Target audience: ")}{audience}</Text> : null}
+          {audience ? <Text style={s.body}>{t("Target ग्राहक: ", "Target audience: ")}{audience}</Text> : <Text style={s.body}>{t("Target ग्राहक अभी तय नहीं है; संभावित ग्राहक वर्ग केवल परिकल्पना होंगे।", "Target audience is not set; possible customer groups are hypotheses only.")}</Text>}
           <Text style={s.disclaimer}>{t("यह लाभ अनुमान अन्य खर्चों, टैक्स, डिलीवरी और रिटर्न से पहले है।", "This estimate excludes other expenses, tax, delivery and returns.")}</Text>
           <View style={s.aiPanel}>
             <Text style={s.sectionTitle}>{t("PRODUCT AI विश्लेषण", "PRODUCT AI Analysis")}</Text>
