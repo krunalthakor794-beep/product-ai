@@ -3,6 +3,7 @@ import http from "node:http";
 const PORT = process.env.PORT || 10000;
 const API_KEY = process.env.GROQ_API_KEY;
 const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
+const FALLBACK_MODEL = process.env.GROQ_FALLBACK_MODEL || "qwen/qwen3.8-27b";
 const ALLOWED_ORIGINS = new Set([
   "https://product-ai-1.onrender.com",
   "https://product-ai-8hw8.onrender.com",
@@ -173,25 +174,51 @@ Search the web for India-specific market context and real competing products rel
 
 Return ONLY a concise Hindi market-research addendum with these headings: **बाजार के संकेत**, **प्रतियोगी उत्पाद**, **ग्राहक समीक्षा के प्रमाण**, **लक्षित ग्राहक से जुड़ी परिकल्पना**. Include only claims supported by pages actually retrieved. For each competitor, state its brand/model and listed price only when explicitly shown in a retrieved page; otherwise omit the price. Do not repeat financial calculations or make a final launch recommendation. Mention when evidence is unavailable. Cite claims using the browser's citation format where available. Do not invent citations or URLs.`
 
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${API_KEY}`
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 1,
-        max_completion_tokens: 2200,
-        reasoning_effort: "low",
-        tool_choice: "required",
-        tools: [{ type: "browser_search" }],
-        search_settings: { country: "India" },
-        stream: false
-      })
-    });
-    const result = await response.json();
+    const callGroq = async model => {
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${API_KEY}`
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "user", content: prompt }],
+          temperature: 1,
+          max_completion_tokens: 2200,
+          reasoning_effort: "low",
+          tool_choice: "required",
+          tools: [{ type: "browser_search" }],
+          search_settings: { country: "India" },
+          stream: false
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      return { response, data };
+    };
+
+    let activeModel = MODEL;
+    let { response, data: result } = await callGroq(MODEL);
+    let fallbackUsed = false;
+    const primaryError = result.error?.message || `HTTP ${response.status}`;
+    const isRateLimit = response.status === 429 || /rate.?limit|tokens per day|tokens per minute|too many requests/i.test(primaryError);
+
+    if (!response.ok && isRateLimit && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL) {
+      console.warn(`Primary Groq model ${MODEL} rate-limited; trying fallback ${FALLBACK_MODEL}`);
+      const fallback = await callGroq(FALLBACK_MODEL);
+      response = fallback.response;
+      result = fallback.data;
+      activeModel = FALLBACK_MODEL;
+      fallbackUsed = response.ok;
+      if (!response.ok) {
+        return send(req, res, 502, {
+          error: "Groq primary and fallback models are unavailable.",
+          details: `Primary (${MODEL}): ${primaryError}. Fallback (${FALLBACK_MODEL}): ${result.error?.message || `HTTP ${response.status}`}`,
+          fallbackAttempted: true
+        });
+      }
+    }
+
     if (!response.ok) {
       return send(req, res, 502, { error: "Groq request failed.", details: result.error?.message || "Unknown provider error" });
     }
@@ -209,7 +236,9 @@ Return ONLY a concise Hindi market-research addendum with these headings: **ब�
       analysis,
       marketResearch,
       researchNote,
-      source: "Groq AI + Browser Search",
+      source: fallbackUsed ? `Groq AI + Browser Search (${activeModel} fallback)` : "Groq AI + Browser Search",
+      model: activeModel,
+      fallbackUsed,
       verifiedMarketData: false,
       researchMode: sources.length ? "web-assisted-preliminary-research" : "preliminary-ai-analysis",
       sources,
