@@ -68,11 +68,41 @@ const buildSafeReport = ({ name, price, cost, audience, hasSources }) => {
 };
 
 const getSourceType = hostname => {
-  const host = hostname.toLowerCase().replace(/^www\./, "");
-  if (/(mi\.com|boat-lifestyle\.com|amazfit\.com|noise\.store|fireboltt\.com|samsung\.com|apple\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
-  if (/(amazon\.|flipkart\.|croma\.com|reliancedigital\.in|vijaysales\.com)$/.test(host)) return "रिटेलर वेबसाइट";
-  if (/(reuters\.com|economictimes\.com|livemint\.com|business-standard\.com|gadgets360\.com|91mobiles\.com|indianexpress\.com|timesofindia\.indiatimes\.com)$/.test(host)) return "समाचार / टेक प्रकाशन";
+  const host = hostname.toLowerCase().replace(/^www\\./, "");
+  if (/(mi\\.com|boat-lifestyle\\.com|amazfit\\.com|noise\\.store|fireboltt\\.com|samsung\\.com|apple\\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
+  if (/(amazon\\.|flipkart\\.|croma\\.com|reliancedigital\\.in|vijaysales\\.com|zepto\\.com)$/.test(host)) return "रिटेलर / मार्केटप्लेस";
+  if (/(smartprix\\.com|91mobiles\\.com|gadgets360\\.com|techlomedia\\.in)$/.test(host)) return "टेक तुलना / खरीद गाइड";
+  if (/(reuters\\.com|economictimes\\.com|livemint\\.com|business-standard\\.com|indianexpress\\.com|timesofindia\\.indiatimes\\.com|jagran\\.com)$/.test(host)) return "समाचार / टेक प्रकाशन";
   return "अन्य वेबसाइट";
+};
+
+const getEvidenceKind = source => {
+  const title = String(source.title || "").toLowerCase();
+  if (/\\bvs\\.?\\b|versus|comparison/.test(title)) return "प्रतियोगी तुलना पृष्ठ";
+  if (/under|below|best|top|price list|कीमत/.test(title)) return "कीमत / खरीद गाइड";
+  if (/launched|launch|rolls out|featuring|review/.test(title)) return "उत्पाद लेख / समीक्षा";
+  if (source.sourceType === "रिटेलर / मार्केटप्लेस") return "रिटेल कैटलॉग";
+  if (source.sourceType === "आधिकारिक ब्रांड वेबसाइट") return "आधिकारिक उत्पाद स्रोत";
+  return "सामान्य संदर्भ";
+};
+
+const getComparedNames = title => {
+  const parts = String(title || "").split(/\\bvs\\.?\\b|\\bversus\\b/i).map(value => value.trim()).filter(Boolean);
+  return parts.length === 2 ? parts.map(value => value.replace(/\\s*\\|.*$/, "").trim()).filter(Boolean) : [];
+};
+
+const getExplicitPrices = snippet => {
+  const text = String(snippet || "");
+  const matches = [];
+  const regex = /(?:₹\\s*|Rs\\.?\\s*)(\\d{1,3}(?:,\\d{3})+|\\d{3,6})(?!\\d)/gi;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const before = text.slice(Math.max(0, match.index - 28), match.index).toLowerCase();
+    if (/under|below|less than|up to|upto|से कम|तक/.test(before)) continue;
+    const value = match[1].replace(/,/g, "");
+    if (!matches.includes(value)) matches.push(value);
+  }
+  return matches;
 };
 
 const extractSearchSources = message => {
@@ -149,20 +179,46 @@ const buildEvidenceResearch = sources => {
     "**स्रोत सत्यापन उपलब्ध नहीं**",
     "इस अनुरोध में ब्राउज़र से सत्यापित URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमत, फीचर, रेटिंग, समीक्षा या बाजार मांग के दावे नहीं दिखाए जा रहे हैं।",
     "लक्षित ग्राहक की मांग जानने के लिए सीधे उसी ग्राहक वर्ग से निष्पक्ष प्रतिक्रिया लेना आवश्यक है।"
-  ].join("\n");
+  ].join("\\n");
+
   const lines = [
-    "**प्राप्त वेब स्रोत**",
-    "नीचे केवल इस अनुरोध में मिले स्रोतों का रिकॉर्ड है। शीर्षक या Snippet अपने-आप किसी दावे, कीमत, फीचर या ग्राहक मांग का प्रमाण नहीं है; मूल पेज खोलकर जानकारी जाँचें।",
+    "**प्रतियोगी तुलना — उपलब्ध वेब प्रमाण**",
+    "नीचे तुलना केवल प्राप्त पेज के शीर्षक और खोज में मिले अंश तक सीमित है। मॉडल का नाम शीर्षक में होने पर ही उसे संभावित तुलना नाम माना गया है; कीमत केवल Snippet में स्पष्ट ₹/Rs राशि मिलने पर दिखाई जाएगी।",
     ""
   ];
+  const comparisonSources = sources.filter(source => getEvidenceKind(source) === "प्रतियोगी तुलना पृष्ठ" ||
+    getEvidenceKind(source) === "कीमत / खरीद गाइड" ||
+    getEvidenceKind(source) === "रिटेल कैटलॉग" ||
+    getEvidenceKind(source) === "आधिकारिक उत्पाद स्रोत");
+  if (!comparisonSources.length) {
+    lines.push("कोई स्पष्ट तुलना / कीमत / उत्पाद पेज नहीं मिला।");
+  } else {
+    comparisonSources.forEach((source, index) => {
+      const names = getComparedNames(source.title);
+      const prices = getExplicitPrices(source.snippet);
+      lines.push("**पेज " + (index + 1) + ": " + source.title + "**");
+      lines.push("- प्रमाण का प्रकार: " + getEvidenceKind(source));
+      if (names.length) lines.push("- शीर्षक में दिखे तुलना नाम: " + names.join(" बनाम "));
+      else lines.push("- प्रतियोगी मॉडल: शीर्षक/Snippet से अलग-अलग मॉडल की पुष्टि नहीं हुई");
+      lines.push("- Snippet में स्पष्ट कीमत: " + (prices.length ? prices.map(value => "₹" + Number(value).toLocaleString("en-IN")).join(", ") : "उपलब्ध नहीं"));
+      lines.push("- फीचर: मूल पेज पर मॉडल के साथ जाँच आवश्यक; यहाँ कोई फीचर अनुमानित नहीं है");
+      lines.push("- स्रोत: " + source.url);
+      lines.push("");
+    });
+  }
+  lines.push("**तुलना की सीमा**");
+  lines.push("यह स्वचालित प्रारंभिक छँटाई है, पूरी उत्पाद-पेज जाँच नहीं। सूची/गाइड का शीर्षक किसी एक मॉडल की कीमत साबित नहीं करता। अंतिम तुलना से पहले मूल पेज पर मॉडल, कीमत, तारीख और फीचर एक ही उत्पाद के साथ मिलाएँ।");
+  lines.push("");
+  lines.push("**स्रोत सूची और ताज़गी**");
   sources.forEach((source, index) => {
-    lines.push(`**स्रोत ${index + 1}: ${source.title}**`);
-    lines.push(`- डोमेन: ${source.domain}`);
-    lines.push(`- स्रोत प्रकार: ${source.sourceType}`);
-    lines.push(`- प्रकाशित तारीख: ${source.publishedDate ? new Date(source.publishedDate).toLocaleDateString("en-IN", { timeZone: "UTC" }) : "उपलब्ध नहीं"}`);
-    lines.push(`- ताज़गी: ${source.freshness}`);
-    if (source.snippet) lines.push(`- खोज में मिला अंश: ${source.snippet}`);
-    lines.push(`- मूल URL: ${source.url}`);
+    lines.push("**स्रोत " + (index + 1) + ": " + source.title + "**");
+    lines.push("- डोमेन: " + source.domain);
+    lines.push("- स्रोत प्रकार: " + source.sourceType);
+    lines.push("- प्रमाण श्रेणी: " + getEvidenceKind(source));
+    lines.push("- प्रकाशित तारीख: " + (source.publishedDate ? new Date(source.publishedDate).toLocaleDateString("en-IN", { timeZone: "UTC" }) : "उपलब्ध नहीं"));
+    lines.push("- ताज़गी: " + source.freshness);
+    if (source.snippet) lines.push("- खोज में मिला अंश: " + source.snippet);
+    lines.push("- मूल URL: " + source.url);
     lines.push("");
   });
   lines.push("**लक्षित ग्राहक के बारे में सीमा**");
@@ -170,10 +226,7 @@ const buildEvidenceResearch = sources => {
   lines.push("");
   lines.push("**ग्राहक समीक्षा के बारे में सीमा**");
   lines.push("किसी दूसरे मॉडल या सामान्य खरीदारों की रेटिंग को College student की राय नहीं माना जाएगा। समीक्षा तभी प्रासंगिक है जब उसी उत्पाद का वास्तविक समीक्षा पेज मिला हो; समीक्षा लेखक का ग्राहक-वर्ग अज्ञात हो सकता है।");
-  lines.push("");
-  lines.push("**प्रतियोगी कीमत और फीचर**");
-  lines.push("इस रिपोर्ट में कोई कीमत या फीचर स्वतः प्रमाणित नहीं माना गया है। इन्हें तभी दर्ज करें जब ऊपर दिए गए मूल स्रोत पेज पर उसी मॉडल के साथ स्पष्ट रूप से दिखें।");
-  return lines.join("\n");
+  return lines.join("\\n");
 };
 
 const server = http.createServer(async (req, res) => {
