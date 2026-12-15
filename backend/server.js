@@ -205,9 +205,9 @@ const readMeta = (html, key) => {
 const extractProductPageEvidence = html => {
   const products = [];
   const dates = [];
-  const scripts = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
+  const scripts = html.match(/<script[^>]*type=["']application\\/ld\\+json["'][^>]*>[\\s\\S]*?<\\/script>/gi) || [];
   for (const script of scripts) {
-    const raw = script.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, "").trim();
+    const raw = script.replace(/^<script[^>]*>/i, "").replace(/<\\/script>$/i, "").trim();
     try {
       const json = JSON.parse(raw);
       walkJson(json, node => {
@@ -219,11 +219,16 @@ const extractProductPageEvidence = html => {
   }
   const product = products[0] || null;
   const offerList = product ? (Array.isArray(product.offers) ? product.offers : product.offers ? [product.offers] : []) : [];
-  const offer = offerList.find(item => item && item.price !== undefined) || offerList[0] || null;
-  const price = offer && offer.price !== undefined && /^\d+(?:[.,]\d+)?$/.test(String(offer.price).trim())
-    ? Number(String(offer.price).replace(",", ".")) : null;
-  const currency = offer?.priceCurrency || null;
-  const brand = typeof product?.brand === "string" ? product.brand : product?.brand?.name || null;
+  const offer = offerList.find(item => item && (item.price !== undefined || item.priceSpecification?.price !== undefined)) || offerList[0] || null;
+  const rawPrice = offer?.price ?? offer?.priceSpecification?.price ??
+    readMeta(html, "product:price:amount") ?? readMeta(html, "og:price:amount") ?? readMeta(html, "price");
+  const price = rawPrice !== null && rawPrice !== undefined && /^\\d+(?:[.,]\\d+)?$/.test(String(rawPrice).trim())
+    ? Number(String(rawPrice).replace(",", ".")) : null;
+  const currency = offer?.priceCurrency || readMeta(html, "product:price:currency") ||
+    readMeta(html, "og:price:currency") || null;
+  const brandValue = product?.brand;
+  const brand = typeof brandValue === "string" ? brandValue : brandValue?.name ||
+    readMeta(html, "product:brand") || null;
   const properties = Array.isArray(product?.additionalProperty)
     ? product.additionalProperty.map(item => {
         const name = item?.name || item?.propertyID;
@@ -231,45 +236,69 @@ const extractProductPageEvidence = html => {
         return name && value !== undefined ? String(name) + ": " + String(value) : "";
       }).filter(Boolean).slice(0, 8) : [];
   const description = flattenText(product?.description || readMeta(html, "description") || readMeta(html, "og:description"));
-  const title = flattenText(product?.name || readMeta(html, "og:title") || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "");
-  const dateValue = product?.dateModified || product?.datePublished || dates[0] || null;
+  const title = flattenText(product?.name || readMeta(html, "og:title") || (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || "");
+  const productName = product?.name || readMeta(html, "product:name") || null;
+  const dateValue = product?.dateModified || product?.datePublished || dates[0] ||
+    readMeta(html, "article:modified_time") || readMeta(html, "article:published_time");
   const parsedDate = dateValue ? new Date(dateValue) : null;
   const date = parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+  const hasProductEvidence = Boolean(product || rawPrice || brand || productName);
   return {
-    pageTitle: title || null, productName: product?.name ? String(product.name).slice(0, 180) : null,
+    pageTitle: title || null, productName: productName ? String(productName).slice(0, 180) : null,
     brand: brand ? String(brand).slice(0, 100) : null, price, currency,
     availability: offer?.availability ? String(offer.availability).split("/").pop() : null,
     description: description || null, features: properties, pageDate: date,
-    evidenceStatus: product ? "structured-product-data" : (title || description ? "page-metadata-only" : "page-content-unavailable")
+    evidenceStatus: product ? "structured-product-data" : (hasProductEvidence ? "product-meta-data" : (title || description ? "page-metadata-only" : "page-content-unavailable"))
   };
+};
+
+const isSafeResearchUrl = value => {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    return !(
+      host === "localhost" || host === "::1" || host.endsWith(".localhost") ||
+      /^(127\\.|10\\.|192\\.168\\.|169\\.254\\.|0\\.)/.test(host) ||
+      /^172\\.(1[6-9]|2[0-9]|3[01])\\./.test(host)
+    );
+  } catch { return false; }
 };
 
 const fetchSourcePage = async source => {
   try {
-    const url = new URL(source.url);
-    if (url.protocol !== "https:" || url.username || url.password ||
-      /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|::1$)/i.test(url.hostname)) {
-      return { ...source, pageEvidence: { evidenceStatus: "skipped-unsafe-or-non-https-url" } };
+    let currentUrl = source.url;
+    let response = null;
+    for (let hop = 0; hop <= 3; hop++) {
+      if (!isSafeResearchUrl(currentUrl)) {
+        return { ...source, pageEvidence: { evidenceStatus: "skipped-unsafe-or-non-https-url" } };
+      }
+      response = await fetch(currentUrl, {
+        method: "GET", redirect: "manual",
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; PRODUCT-AI-ResearchBot/1.0; +https://product-ai-1.onrender.com)", "Accept": "text/html,application/xhtml+xml" },
+        signal: AbortSignal.timeout(8000)
+      });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get("location");
+        if (!location || hop === 3) return { ...source, pageEvidence: { evidenceStatus: "page-redirect-unavailable", httpStatus: response.status } };
+        currentUrl = new URL(location, currentUrl).toString();
+        continue;
+      }
+      break;
     }
-    const response = await fetch(url.toString(), {
-      method: "GET", redirect: "manual",
-      headers: { "User-Agent": "PRODUCT-AI-ResearchBot/1.0 (+https://product-ai-1.onrender.com)", "Accept": "text/html,application/xhtml+xml" },
-      signal: AbortSignal.timeout(6500)
-    });
-    const type = response.headers.get("content-type") || "";
-    const length = Number(response.headers.get("content-length") || 0);
-    if (!response.ok || !/text\/html|application\/xhtml\+xml/i.test(type) || (length && length > 1500000)) {
-      return { ...source, pageEvidence: { evidenceStatus: "page-fetch-unavailable", httpStatus: response.status } };
+    const type = response?.headers.get("content-type") || "";
+    const length = Number(response?.headers.get("content-length") || 0);
+    if (!response?.ok || !/text\\/html|application\\/xhtml\\+xml/i.test(type) || (length && length > 1500000)) {
+      return { ...source, pageEvidence: { evidenceStatus: "page-fetch-unavailable", httpStatus: response?.status || null } };
     }
     const html = await response.text();
     if (html.length > 1500000) return { ...source, pageEvidence: { evidenceStatus: "page-too-large" } };
     const pageEvidence = extractProductPageEvidence(html);
-    return { ...source, pageEvidence: { ...pageEvidence, httpStatus: response.status, finalUrl: response.url || source.url } };
+    return { ...source, pageEvidence: { ...pageEvidence, httpStatus: response.status, finalUrl: currentUrl } };
   } catch (error) {
     return { ...source, pageEvidence: { evidenceStatus: error.name === "TimeoutError" ? "page-fetch-timeout" : "page-fetch-failed" } };
   }
 };
-
 const enrichSourcesWithPages = async sources => {
   const enriched = new Array(sources.length);
   let next = 0;
@@ -317,7 +346,7 @@ const buildEvidenceResearch = sources => {
     else if (evidence.description) lines.push("- पेज विवरण: " + evidence.description);
     else lines.push("- फीचर: उपलब्ध नहीं; अनुमान नहीं लगाया गया");
     if (evidence.availability) lines.push("- उपलब्धता संकेत: " + evidence.availability);
-    lines.push("- प्रमाण स्थिति: " + (structured ? "मूल पेज पर Product structured data मिला" : "केवल पेज मेटाडेटा मिला; कीमत/फीचर सत्यापित नहीं"));
+    lines.push("- प्रमाण स्थिति: " + (structured ? "मूल पेज पर Product structured data मिला" : evidence.evidenceStatus === "product-meta-data" ? "मूल पेज के product metadata से कुछ जानकारी मिली" : "केवल पेज मेटाडेटा मिला; कीमत/फीचर सत्यापित नहीं"));
     lines.push("- पेज पर तारीख: " + (evidence.pageDate ? new Date(evidence.pageDate).toLocaleDateString("en-IN", { timeZone: "UTC" }) : "उपलब्ध नहीं"));
     lines.push("- मूल URL: " + (evidence.finalUrl || source.url), "");
   });
