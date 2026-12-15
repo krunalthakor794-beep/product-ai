@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { SafeAreaView, ScrollView, View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, Linking } from "react-native";
+import { SafeAreaView, ScrollView, View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, Linking, Image } from "react-native";
 import { StatusBar } from "expo-status-bar";
 
 const API_URL = "https://product-ai-8hw8.onrender.com/api/analyze";
@@ -94,6 +94,15 @@ export default function App() {
     }
   }
 
+  const competitorProducts = marketSources.filter(source => {
+    const evidence = source?.pageEvidence || {};
+    const hasNamedProduct = Boolean(evidence.brand || evidence.productName);
+    const hasVerifiedDetails = (evidence.price !== null && evidence.price !== undefined && evidence.currency === "INR")
+      || (Array.isArray(evidence.features) && evidence.features.length > 0)
+      || (evidence.ratingValue !== null && evidence.ratingValue !== undefined);
+    return hasNamedProduct && hasVerifiedDetails && !String(evidence.evidenceStatus || "").includes("unavailable");
+  }).slice(0, 12);
+
   const selling = Number(price) || 0;
   const buying = Number(cost) || 0;
   const profit = selling - buying;
@@ -157,6 +166,45 @@ export default function App() {
               <View style={s.sourcesPanel}>
                 <Text style={s.sourcesTitle}>{t("वेब मार्केट रिसर्च", "Web market research")}</Text>
                 {researchNote ? <Text style={s.disclaimer}>{researchNote}</Text> : null}
+                {competitorProducts.length > 0 ? (
+                  <View style={s.competitorSection}>
+                    <Text style={s.competitorHeading}>{t("मिले हुए प्रतियोगी उत्पाद", "Verified competitor products")}</Text>
+                    <Text style={s.competitorHint}>{t("हर बॉक्स मूल स्रोत पर उपलब्ध जानकारी दिखाता है। कीमत/फीचर न मिले तो अनुमान नहीं लगाया गया।", "Each box shows information found on the original source. Missing prices or features are not guessed.")}</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.competitorRow}>
+                      {competitorProducts.map((source, index) => {
+                        const evidence = source.pageEvidence || {};
+                        const name = evidence.productName || evidence.pageTitle || source.title || t("उत्पाद नाम उपलब्ध नहीं", "Product name unavailable");
+                        const store = sourceDomain(source);
+                        const hasPrice = evidence.price !== null && evidence.price !== undefined && evidence.currency === "INR";
+                        return (
+                          <View key={source.url || index} style={s.competitorCard}>
+                            {evidence.imageUrl ? (
+                              <Image source={{ uri: evidence.imageUrl }} style={s.competitorImage} resizeMode="contain" />
+                            ) : (
+                              <View style={s.competitorImagePlaceholder}><Text style={s.placeholderIcon}>⌚</Text><Text style={s.placeholderText}>{t("फोटो उपलब्ध नहीं", "Image unavailable")}</Text></View>
+                            )}
+                            <Text style={s.competitorBrand}>{evidence.brand || t("ब्रांड पुष्टि नहीं", "Brand unverified")}</Text>
+                            <Text numberOfLines={3} style={s.competitorName}>{name}</Text>
+                            <Text style={s.competitorPrice}>{hasPrice ? "₹" + Number(evidence.price).toLocaleString("en-IN") : t("कीमत उपलब्ध नहीं", "Price unavailable")}</Text>
+                            <Text style={s.competitorStore}>{store}</Text>
+                            {evidence.ratingValue !== null && evidence.ratingValue !== undefined ? (
+                              <Text style={s.competitorMeta}>★ {evidence.ratingValue}{evidence.ratingCount ? " · " + evidence.ratingCount.toLocaleString("en-IN") + " " + t("रेटिंग", "ratings") : ""}</Text>
+                            ) : null}
+                            {Array.isArray(evidence.features) && evidence.features.length > 0 ? (
+                              <Text numberOfLines={4} style={s.competitorMeta}>{evidence.features.slice(0, 4).join(" · ")}</Text>
+                            ) : evidence.description ? (
+                              <Text numberOfLines={3} style={s.competitorMeta}>{evidence.description}</Text>
+                            ) : null}
+                            <Text style={s.competitorEvidence}>{evidence.evidenceStatus === "structured-product-data" ? t("Structured data verified", "Structured data verified") : t("Page metadata", "Page metadata")}</Text>
+                            <TouchableOpacity style={s.productLink} onPress={() => source.url && Linking.openURL(source.url)} disabled={!source.url}>
+                              <Text style={s.productLinkText}>{t("उत्पाद देखें ↗", "View product ↗")}</Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                ) : null}
                 <Text selectable style={s.aiText}>{marketResearch}</Text>
               </View>
             ) : null}
@@ -237,6 +285,23 @@ const s = StyleSheet.create({
   disclaimer: { color: "#94A3B8", fontSize: 11, lineHeight: 16, marginTop: 12 },
   aiPanel: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#DCE7F5", borderRadius: 13, padding: 14, marginTop: 18 },
   aiText: { color: "#334155", fontSize: 14, lineHeight: 22 },
+  competitorSection: { marginTop: 14, marginBottom: 12 },
+  competitorHeading: { color: "#173B73", fontSize: 16, fontWeight: "900", marginBottom: 5 },
+  competitorHint: { color: "#8491A5", fontSize: 11, lineHeight: 16, marginBottom: 10 },
+  competitorRow: { paddingRight: 8, gap: 12 },
+  competitorCard: { width: 228, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#DCE5F0", borderRadius: 14, padding: 11, elevation: 2 },
+  competitorImage: { width: "100%", height: 142, backgroundColor: "#FFFFFF", borderRadius: 9, marginBottom: 8 },
+  competitorImagePlaceholder: { width: "100%", height: 142, backgroundColor: "#F1F5F9", borderRadius: 9, marginBottom: 8, alignItems: "center", justifyContent: "center" },
+  placeholderIcon: { fontSize: 42, color: "#94A3B8" },
+  placeholderText: { color: "#94A3B8", fontSize: 10, marginTop: 5 },
+  competitorBrand: { color: "#1767D2", fontSize: 12, fontWeight: "800", marginTop: 2 },
+  competitorName: { color: "#172033", fontSize: 14, fontWeight: "700", lineHeight: 19, minHeight: 38, marginTop: 3 },
+  competitorPrice: { color: "#111827", fontSize: 22, fontWeight: "900", marginTop: 8 },
+  competitorStore: { color: "#475569", fontSize: 12, marginTop: 3 },
+  competitorMeta: { color: "#64748B", fontSize: 10, lineHeight: 15, marginTop: 7 },
+  competitorEvidence: { color: "#8491A5", fontSize: 9, marginTop: 7 },
+  productLink: { backgroundColor: "#EAF2FF", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 10 },
+  productLinkText: { color: "#1767D2", fontWeight: "800", fontSize: 12 },
   sourcesPanel: { marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#DCE7F5" },
   sourcesTitle: { color: "#173B73", fontWeight: "800", marginBottom: 8 },
   sourceLink: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#E8EEF6" },
