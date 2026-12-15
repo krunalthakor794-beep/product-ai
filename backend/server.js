@@ -69,7 +69,7 @@ const buildSafeReport = ({ name, price, cost, audience, hasSources }) => {
 
 const getSourceType = hostname => {
   const host = hostname.toLowerCase().replace(/^www\./, "");
-  if (/(mi\.com|boat-lifestyle\.com|amazfit\.com|noise\.store|fireboltt\.com|samsung\.com|apple\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
+  if (/(mi\.com|boat-lifestyle\.com|amazfit\.com|noise\.store|fireboltt\.com|samsung\.com|apple\.com|cpplusworld\.com|hikvision\.com|dahuasecurity\.com|imoulife\.com|ezviz\.com|tp-link\.com|quboworld\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
   if (/(amazon\.|flipkart\.|croma\.com|reliancedigital\.in|vijaysales\.com|zepto\.com)$/.test(host)) return "रिटेलर / मार्केटप्लेस";
   if (/(smartprix\.com|91mobiles\.com|gadgets360\.com|techlomedia\.in)$/.test(host)) return "टेक तुलना / खरीद गाइड";
   if (/(reuters\.com|economictimes\.com|livemint\.com|business-standard\.com|indianexpress\.com|timesofindia\.indiatimes\.com|jagran\.com)$/.test(host)) return "समाचार / टेक प्रकाशन";
@@ -358,7 +358,7 @@ const searchIndependentWeb = async (product, price) => {
     ...productTerms.slice(0, 2).map(term => term + " India alternatives competitor model price features review"),
     ...(isCctv ? [
       "site:cpplusworld.com CCTV camera price India",
-      "site: hikvision.com/in CCTV camera India product",
+      "site:hikvision.com/in CCTV camera India product",
       "site:mi.com/in security camera price India"
     ] : [])
   ];
