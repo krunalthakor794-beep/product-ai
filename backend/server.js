@@ -172,7 +172,116 @@ const extractSearchSources = message => {
   return unique;
 };
 
-// Market research is rendered from retrieved source metadata only, not free-form
+
+
+const decodeHtml = value => String(value || "")
+  .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+
+const flattenText = value => decodeHtml(String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 700);
+
+const walkJson = (value, visit, depth = 0) => {
+  if (!value || typeof value !== "object" || depth > 8) return;
+  if (Array.isArray(value)) return value.forEach(item => walkJson(item, visit, depth + 1));
+  visit(value);
+  Object.values(value).forEach(item => walkJson(item, visit, depth + 1));
+};
+
+const readMeta = (html, key) => {
+  const escaped = key.replaceAll(".", "\\.").replaceAll(":", "\\:");
+  const patterns = [
+    new RegExp('<meta[^>]+(?:property|name)=["\\']' + escaped + '["\\'][^>]+content=["\\']([^"\\']*)["\\'][^>]*>', "i"),
+    new RegExp('<meta[^>]+content=["\\']([^"\\']*)["\\'][^>]+(?:property|name)=["\\']' + escaped + '["\\'][^>]*>', "i")
+  ];
+  for (const pattern of patterns) {
+    const match = html.match(pattern);
+    if (match) return decodeHtml(match[1]).trim();
+  }
+  return "";
+};
+
+const extractProductPageEvidence = html => {
+  const products = [];
+  const dates = [];
+  const scripts = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
+  for (const script of scripts) {
+    const raw = script.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, "").trim();
+    try {
+      const json = JSON.parse(raw);
+      walkJson(json, node => {
+        const types = Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]];
+        if (types.some(type => String(type || "").toLowerCase() === "product")) products.push(node);
+        if (node.datePublished || node.dateModified) dates.push(node.dateModified || node.datePublished);
+      });
+    } catch {}
+  }
+  const product = products[0] || null;
+  const offerList = product ? (Array.isArray(product.offers) ? product.offers : product.offers ? [product.offers] : []) : [];
+  const offer = offerList.find(item => item && item.price !== undefined) || offerList[0] || null;
+  const price = offer && offer.price !== undefined && /^\d+(?:[.,]\d+)?$/.test(String(offer.price).trim())
+    ? Number(String(offer.price).replace(",", ".")) : null;
+  const currency = offer?.priceCurrency || null;
+  const brand = typeof product?.brand === "string" ? product.brand : product?.brand?.name || null;
+  const properties = Array.isArray(product?.additionalProperty)
+    ? product.additionalProperty.map(item => {
+        const name = item?.name || item?.propertyID;
+        const value = item?.value;
+        return name && value !== undefined ? String(name) + ": " + String(value) : "";
+      }).filter(Boolean).slice(0, 8) : [];
+  const description = flattenText(product?.description || readMeta(html, "description") || readMeta(html, "og:description"));
+  const title = flattenText(product?.name || readMeta(html, "og:title") || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "");
+  const dateValue = product?.dateModified || product?.datePublished || dates[0] || null;
+  const parsedDate = dateValue ? new Date(dateValue) : null;
+  const date = parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+  return {
+    pageTitle: title || null, productName: product?.name ? String(product.name).slice(0, 180) : null,
+    brand: brand ? String(brand).slice(0, 100) : null, price, currency,
+    availability: offer?.availability ? String(offer.availability).split("/").pop() : null,
+    description: description || null, features: properties, pageDate: date,
+    evidenceStatus: product ? "structured-product-data" : (title || description ? "page-metadata-only" : "page-content-unavailable")
+  };
+};
+
+const fetchSourcePage = async source => {
+  try {
+    const url = new URL(source.url);
+    if (url.protocol !== "https:" || url.username || url.password ||
+      /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|::1$)/i.test(url.hostname)) {
+      return { ...source, pageEvidence: { evidenceStatus: "skipped-unsafe-or-non-https-url" } };
+    }
+    const response = await fetch(url.toString(), {
+      method: "GET", redirect: "follow",
+      headers: { "User-Agent": "PRODUCT-AI-ResearchBot/1.0 (+https://product-ai-1.onrender.com)", "Accept": "text/html,application/xhtml+xml" },
+      signal: AbortSignal.timeout(6500)
+    });
+    const type = response.headers.get("content-type") || "";
+    const length = Number(response.headers.get("content-length") || 0);
+    if (!response.ok || !/text\/html|application\/xhtml\+xml/i.test(type) || (length && length > 1500000)) {
+      return { ...source, pageEvidence: { evidenceStatus: "page-fetch-unavailable", httpStatus: response.status } };
+    }
+    const html = await response.text();
+    if (html.length > 1500000) return { ...source, pageEvidence: { evidenceStatus: "page-too-large" } };
+    const pageEvidence = extractProductPageEvidence(html);
+    return { ...source, pageEvidence: { ...pageEvidence, httpStatus: response.status, finalUrl: response.url || source.url } };
+  } catch (error) {
+    return { ...source, pageEvidence: { evidenceStatus: error.name === "TimeoutError" ? "page-fetch-timeout" : "page-fetch-failed" } };
+  }
+};
+
+const enrichSourcesWithPages = async sources => {
+  const enriched = new Array(sources.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(4, sources.length) }, async () => {
+    while (next < sources.length) {
+      const index = next++;
+      enriched[index] = await fetchSourcePage(sources[index]);
+    }
+  });
+  await Promise.all(workers);
+  return enriched;
+};
+
+// Market research is rendered from retrieved source metadata and fetched page evidence, not free-form
 // model prose. This prevents unsupported audience claims and fabricated citations.
 const buildEvidenceResearch = sources => {
   if (!sources.length) return [
@@ -180,52 +289,67 @@ const buildEvidenceResearch = sources => {
     "इस अनुरोध में ब्राउज़र से सत्यापित URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमत, फीचर, रेटिंग, समीक्षा या बाजार मांग के दावे नहीं दिखाए जा रहे हैं।",
     "लक्षित ग्राहक की मांग जानने के लिए सीधे उसी ग्राहक वर्ग से निष्पक्ष प्रतिक्रिया लेना आवश्यक है।"
   ].join("\n");
-
   const lines = [
-    "**प्रतियोगी तुलना — उपलब्ध वेब प्रमाण**",
-    "नीचे तुलना केवल प्राप्त पेज के शीर्षक और खोज में मिले अंश तक सीमित है। मॉडल का नाम शीर्षक में होने पर ही उसे संभावित तुलना नाम माना गया है; कीमत केवल Snippet में स्पष्ट ₹/Rs राशि मिलने पर दिखाई जाएगी।",
-    ""
+    "**प्रतियोगी तुलना — मूल पेज से उपलब्ध प्रमाण**",
+    "नीचे कीमत/फीचर तभी दिखते हैं जब मूल वेब पेज पर Product structured data में मिले हों। Search snippet, पेज का शीर्षक या अनुमान किसी कीमत/फीचर का प्रमाण नहीं है।",
+    "समान श्रेणी के उत्पादों को बाजार विकल्प कहा गया है; इन्हें आपके उत्पाद का समान मॉडल नहीं माना गया है।", ""
   ];
-  const comparisonSources = sources.filter(source => getEvidenceKind(source) === "प्रतियोगी तुलना पृष्ठ" ||
-    getEvidenceKind(source) === "कीमत / खरीद गाइड" ||
-    getEvidenceKind(source) === "रिटेल कैटलॉग" ||
-    getEvidenceKind(source) === "आधिकारिक उत्पाद स्रोत");
-  if (!comparisonSources.length) {
-    lines.push("कोई स्पष्ट तुलना / कीमत / उत्पाद पेज नहीं मिला।");
-  } else {
-    comparisonSources.forEach((source, index) => {
-      const names = getComparedNames(source.title);
-      const prices = getExplicitPrices(source.snippet);
-      lines.push("**पेज " + (index + 1) + ": " + source.title + "**");
-      lines.push("- प्रमाण का प्रकार: " + getEvidenceKind(source));
-      if (names.length) lines.push("- शीर्षक में दिखे तुलना नाम: " + names.join(" बनाम "));
-      else lines.push("- प्रतियोगी मॉडल: शीर्षक/Snippet से अलग-अलग मॉडल की पुष्टि नहीं हुई");
-      lines.push("- Snippet में स्पष्ट कीमत: " + (prices.length ? prices.map(value => "₹" + Number(value).toLocaleString("en-IN")).join(", ") : "उपलब्ध नहीं"));
-      lines.push("- फीचर: मूल पेज पर मॉडल के साथ जाँच आवश्यक; यहाँ कोई फीचर अनुमानित नहीं है");
-      lines.push("- स्रोत: " + source.url);
-      lines.push("");
-    });
-  }
-  lines.push("**तुलना की सीमा**");
-  lines.push("यह स्वचालित प्रारंभिक छँटाई है, पूरी उत्पाद-पेज जाँच नहीं। सूची/गाइड का शीर्षक किसी एक मॉडल की कीमत साबित नहीं करता। अंतिम तुलना से पहले मूल पेज पर मॉडल, कीमत, तारीख और फीचर एक ही उत्पाद के साथ मिलाएँ।");
-  lines.push("");
-  lines.push("**स्रोत सूची और ताज़गी**");
-  sources.forEach((source, index) => {
-    lines.push("**स्रोत " + (index + 1) + ": " + source.title + "**");
-    lines.push("- डोमेन: " + source.domain);
-    lines.push("- स्रोत प्रकार: " + source.sourceType);
-    lines.push("- प्रमाण श्रेणी: " + getEvidenceKind(source));
-    lines.push("- प्रकाशित तारीख: " + (source.publishedDate ? new Date(source.publishedDate).toLocaleDateString("en-IN", { timeZone: "UTC" }) : "उपलब्ध नहीं"));
-    lines.push("- ताज़गी: " + source.freshness);
-    if (source.snippet) lines.push("- खोज में मिला अंश: " + source.snippet);
-    lines.push("- मूल URL: " + source.url);
-    lines.push("");
+  const candidates = sources.filter(source => {
+    const kind = getEvidenceKind(source);
+    return kind !== "सामान्य संदर्भ" || source.pageEvidence?.productName || source.pageEvidence?.brand;
   });
-  lines.push("**लक्षित ग्राहक के बारे में सीमा**");
-  lines.push("इन सामान्य वेब स्रोतों से College student की खरीद-इच्छा, पसंद या मांग सिद्ध नहीं होती, जब तक स्रोत सीधे इसी ग्राहक वर्ग और उत्पाद श्रेणी का अध्ययन न करे।");
-  lines.push("");
-  lines.push("**ग्राहक समीक्षा के बारे में सीमा**");
-  lines.push("किसी दूसरे मॉडल या सामान्य खरीदारों की रेटिंग को College student की राय नहीं माना जाएगा। समीक्षा तभी प्रासंगिक है जब उसी उत्पाद का वास्तविक समीक्षा पेज मिला हो; समीक्षा लेखक का ग्राहक-वर्ग अज्ञात हो सकता है।");
+  if (!candidates.length) lines.push("कोई सत्यापन योग्य उत्पाद/तुलना पेज उपलब्ध नहीं हुआ।");
+  candidates.forEach((source, index) => {
+    const evidence = source.pageEvidence || {};
+    const names = getComparedNames(source.title);
+    const structured = evidence.evidenceStatus === "structured-product-data";
+    lines.push("**स्रोत पेज " + (index + 1) + ": " + (evidence.pageTitle || source.title) + "**");
+    lines.push("- स्रोत प्रकार: " + source.sourceType + " / " + getEvidenceKind(source));
+    if (evidence.brand || evidence.productName) lines.push("- उत्पाद: " + [evidence.brand, evidence.productName].filter(Boolean).join(" "));
+    else if (names.length) lines.push("- तुलना शीर्षक में मॉडल: " + names.join(" बनाम "));
+    else lines.push("- उत्पाद मॉडल: मूल पेज से पुष्टि नहीं हुई");
+    if (evidence.price !== null && evidence.price !== undefined && evidence.currency === "INR") {
+      lines.push("- मूल पेज पर सूचीबद्ध कीमत: ₹" + Number(evidence.price).toLocaleString("en-IN") + " (Product structured data)");
+    } else lines.push("- मूल पेज से कीमत: उपलब्ध नहीं");
+    if (evidence.features?.length) lines.push("- स्पष्ट फीचर/विशेषताएँ: " + evidence.features.join("; "));
+    else if (evidence.description) lines.push("- पेज विवरण: " + evidence.description);
+    else lines.push("- फीचर: उपलब्ध नहीं; अनुमान नहीं लगाया गया");
+    if (evidence.availability) lines.push("- उपलब्धता संकेत: " + evidence.availability);
+    lines.push("- प्रमाण स्थिति: " + (structured ? "मूल पेज पर Product structured data मिला" : "केवल पेज मेटाडेटा मिला; कीमत/फीचर सत्यापित नहीं"));
+    lines.push("- पेज पर तारीख: " + (evidence.pageDate ? new Date(evidence.pageDate).toLocaleDateString("en-IN", { timeZone: "UTC" }) : "उपलब्ध नहीं"));
+    lines.push("- मूल URL: " + (evidence.finalUrl || source.url), "");
+  });
+  const explicitPrices = sources.flatMap(source => {
+    const e = source.pageEvidence || {};
+    return e.evidenceStatus === "structured-product-data" && e.price !== null && e.currency === "INR"
+      ? [{ price: e.price, title: e.productName || e.pageTitle || source.title, url: source.url, type: source.sourceType }]
+      : [];
+  });
+  const grouped = new Map();
+  for (const item of explicitPrices) {
+    const key = item.title.toLowerCase();
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(item);
+  }
+  const conflicts = [...grouped.values()].filter(items => new Set(items.map(item => item.price)).size > 1);
+  lines.push("**कीमतों में अंतर / विरोधाभास**");
+  if (conflicts.length) {
+    conflicts.forEach(items => lines.push("- " + items[0].title + ": " + items.map(item => "₹" + Number(item.price).toLocaleString("en-IN") + " (" + item.type + "; " + item.url + ")").join(" बनाम ")));
+    lines.push("अलग-अलग स्रोतों की कीमतें अलग हैं; इन्हें मिलाकर एक कीमत नहीं बनाई गई है।");
+  } else lines.push("एक ही उत्पाद के लिए परस्पर विरोधी structured prices इस बार नहीं मिले।");
+  lines.push("", "**स्रोत सूची और सीमाएँ**");
+  sources.forEach((source, index) => {
+    const e = source.pageEvidence || {};
+    lines.push((index + 1) + ". " + source.title);
+    lines.push("- डोमेन / प्रकार: " + source.domain + " / " + source.sourceType);
+    lines.push("- खोज में प्रकाशित तारीख: " + (source.publishedDate ? new Date(source.publishedDate).toLocaleDateString("en-IN", { timeZone: "UTC" }) : "उपलब्ध नहीं"));
+    lines.push("- मूल पेज जाँच: " + (e.evidenceStatus || "नहीं हुई"));
+    lines.push("- URL: " + source.url);
+  });
+  lines.push("", "**लक्षित ग्राहक के बारे में सीमा**",
+    "सामान्य वेब उत्पाद पेज College student की खरीद-इच्छा, पसंद या मांग सिद्ध नहीं करते। इसके लिए उसी ग्राहक वर्ग से निष्पक्ष प्रतिक्रिया या सीधे उसी वर्ग पर किया गया अध्ययन चाहिए।",
+    "", "**ग्राहक समीक्षा के बारे में सीमा**",
+    "रेटिंग/रिव्यू तभी दिखेंगे जब उसी उत्पाद के मूल पेज पर स्पष्ट aggregate review data मिले; इस संस्करण में reviews का सार नहीं गढ़ा जाएगा।");
   return lines.join("\n");
 };
 
@@ -329,7 +453,8 @@ Return ONLY a concise Hindi market-research addendum with these headings: **ब�
     const message = result.choices?.[0]?.message;
     const generatedMarketResearch = message?.content?.trim() || "";
     if (!generatedMarketResearch) return send(req, res, 502, { error: "Groq returned an empty response." });
-    const sources = extractSearchSources(message);
+    const extractedSources = extractSearchSources(message);
+    const sources = await enrichSourcesWithPages(extractedSources);
     const marketResearch = buildEvidenceResearch(sources);
     const analysis = buildSafeReport({ name, price, cost, audience: audienceInput, hasSources: sources.length > 0 });
     const researchNote = sources.length
