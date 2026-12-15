@@ -218,7 +218,12 @@ export default function App() {
                       })}
                     </ScrollView>
                   </View>
-                ) : null}
+                ) : (
+                  <View style={s.noCompetitors}>
+                    <Text style={s.noCompetitorsTitle}>{t("अभी सत्यापित प्रोडक्ट बॉक्स उपलब्ध नहीं", "No verified product cards yet")}</Text>
+                    <Text style={s.noCompetitorsText}>{t("खोज में सामान्य कैटेगरी या लेख मिले, लेकिन किसी खास मॉडल के लिए ब्रांड/नाम के साथ मूल पेज पर कीमत, फीचर या रेटिंग का पर्याप्त प्रमाण नहीं मिला। इसलिए गलत प्रोडक्ट बॉक्स नहीं दिखाए गए।", "Search found broad categories or articles, but not enough original-page evidence linking a specific model and brand to a price, feature, or rating. No unverified product cards are shown.")}</Text>
+                  </View>
+                )}
                 <Text selectable style={s.aiText}>{marketResearch}</Text>
               </View>
             ) : null}
@@ -300,6 +305,9 @@ const s = StyleSheet.create({
   aiPanel: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#DCE7F5", borderRadius: 13, padding: 14, marginTop: 18 },
   aiText: { color: "#334155", fontSize: 14, lineHeight: 22 },
   competitorSection: { marginTop: 14, marginBottom: 12 },
+  noCompetitors: { backgroundColor: "#F1F5F9", borderRadius: 12, padding: 13, marginTop: 10 },
+  noCompetitorsTitle: { color: "#334155", fontSize: 13, fontWeight: "800" },
+  noCompetitorsText: { color: "#64748B", fontSize: 11, lineHeight: 17, marginTop: 5 },
   competitorHeading: { color: "#173B73", fontSize: 16, fontWeight: "900", marginBottom: 5 },
   competitorHint: { color: "#8491A5", fontSize: 11, lineHeight: 16, marginBottom: 10 },
   competitorRow: { paddingRight: 8, gap: 12 },
