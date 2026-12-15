@@ -433,24 +433,34 @@ Search the web for India-specific market context and real competing products rel
 
 Return ONLY a concise Hindi market-research addendum with these headings: **बाजार के संकेत**, **प्रतियोगी उत्पाद**, **ग्राहक समीक्षा के प्रमाण**, **लक्षित ग्राहक से जुड़ी परिकल्पना**. Include only claims supported by pages actually retrieved. For each competitor, state its brand/model and listed price only when explicitly shown in a retrieved page; otherwise omit the price. Do not repeat financial calculations or make a final launch recommendation. Mention when evidence is unavailable. Cite claims using the browser's citation format where available. Do not invent citations or URLs.`
 
-    const callGroq = async model => {
+    const callGroq = async (model, enableBrowserSearch = true) => {
+      const requestBody = {
+        model,
+        messages: [{
+          role: "user",
+          content: enableBrowserSearch
+            ? prompt
+            : prompt + "\\n\\nFALLBACK MODE: Live web search is unavailable in this request. Do not claim to have searched the web, do not invent sources or competitor prices, and clearly state that live competitor evidence is unavailable. Provide only cautious general reasoning based on the user's inputs."
+        }],
+        temperature: 1,
+        max_completion_tokens: 1800,
+        stream: false
+      };
+      // Groq's browser_search tool is not supported by every model.
+      // The fallback model receives a standard chat-completions request without tools.
+      if (enableBrowserSearch) {
+        requestBody.reasoning_effort = "low";
+        requestBody.tool_choice = "required";
+        requestBody.tools = [{ type: "browser_search" }];
+        requestBody.search_settings = { country: "India" };
+      }
       const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${API_KEY}`
         },
-        body: JSON.stringify({
-          model,
-          messages: [{ role: "user", content: prompt }],
-          temperature: 1,
-          max_completion_tokens: 2200,
-          reasoning_effort: "low",
-          tool_choice: "required",
-          tools: [{ type: "browser_search" }],
-          search_settings: { country: "India" },
-          stream: false
-        })
+        body: JSON.stringify(requestBody)
       });
       const data = await response.json().catch(() => ({}));
       return { response, data };
@@ -464,7 +474,7 @@ Return ONLY a concise Hindi market-research addendum with these headings: **ब�
 
     if (!response.ok && isRateLimit && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL) {
       console.warn(`Primary Groq model ${MODEL} rate-limited; trying fallback ${FALLBACK_MODEL}`);
-      const fallback = await callGroq(FALLBACK_MODEL);
+      const fallback = await callGroq(FALLBACK_MODEL, false);
       response = fallback.response;
       result = fallback.data;
       activeModel = FALLBACK_MODEL;
@@ -484,13 +494,15 @@ Return ONLY a concise Hindi market-research addendum with these headings: **ब�
     const message = result.choices?.[0]?.message;
     const generatedMarketResearch = message?.content?.trim() || "";
     if (!generatedMarketResearch) return send(req, res, 502, { error: "Groq returned an empty response." });
-    const extractedSources = extractSearchSources(message);
+    const extractedSources = fallbackUsed ? [] : extractSearchSources(message);
     const sources = await enrichSourcesWithPages(extractedSources);
     const marketResearch = buildEvidenceResearch(sources);
     const analysis = buildSafeReport({ name, price, cost, audience: audienceInput, hasSources: sources.length > 0 });
-    const researchNote = sources.length
-      ? "वेब खोज से कुछ स्रोत मिले हैं। नीचे दिए गए स्रोतों के आधार पर बाजार संकेत देखें; यह स्थानीय ग्राहक मांग का प्रमाण नहीं है।"
-      : "इस बार खोज से उपयोगी स्रोत URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमतों या बाजार के दावों को सत्यापित नहीं माना गया है।";
+    const researchNote = fallbackUsed
+      ? "इस अनुरोध में प्राथमिक वेब-सर्च मॉडल की सीमा पूरी थी। वैकल्पिक AI से प्रारंभिक विश्लेषण तैयार किया गया है; लाइव वेब स्रोत, प्रतियोगी कीमतें और फीचर इस रिपोर्ट में सत्यापित नहीं हैं।"
+      : sources.length
+        ? "वेब खोज से कुछ स्रोत मिले हैं। नीचे दिए गए स्रोतों के आधार पर बाजार संकेत देखें; यह स्थानीय ग्राहक मांग का प्रमाण नहीं है।"
+        : "इस बार खोज से उपयोगी स्रोत URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमतों या बाजार के दावों को सत्यापित नहीं माना गया है।";
 
     return send(req, res, 200, {
       analysis,
