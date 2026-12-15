@@ -68,17 +68,17 @@ const buildSafeReport = ({ name, price, cost, audience, hasSources }) => {
 };
 
 const getSourceType = hostname => {
-  const host = hostname.toLowerCase().replace(/^www\\./, "");
-  if (/(mi\\.com|boat-lifestyle\\.com|amazfit\\.com|noise\\.store|fireboltt\\.com|samsung\\.com|apple\\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
-  if (/(amazon\\.|flipkart\\.|croma\\.com|reliancedigital\\.in|vijaysales\\.com|zepto\\.com)$/.test(host)) return "रिटेलर / मार्केटप्लेस";
-  if (/(smartprix\\.com|91mobiles\\.com|gadgets360\\.com|techlomedia\\.in)$/.test(host)) return "टेक तुलना / खरीद गाइड";
-  if (/(reuters\\.com|economictimes\\.com|livemint\\.com|business-standard\\.com|indianexpress\\.com|timesofindia\\.indiatimes\\.com|jagran\\.com)$/.test(host)) return "समाचार / टेक प्रकाशन";
+  const host = hostname.toLowerCase().replace(/^www\./, "");
+  if (/(mi\.com|boat-lifestyle\.com|amazfit\.com|noise\.store|fireboltt\.com|samsung\.com|apple\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
+  if (/(amazon\.|flipkart\.|croma\.com|reliancedigital\.in|vijaysales\.com|zepto\.com)$/.test(host)) return "रिटेलर / मार्केटप्लेस";
+  if (/(smartprix\.com|91mobiles\.com|gadgets360\.com|techlomedia\.in)$/.test(host)) return "टेक तुलना / खरीद गाइड";
+  if (/(reuters\.com|economictimes\.com|livemint\.com|business-standard\.com|indianexpress\.com|timesofindia\.indiatimes\.com|jagran\.com)$/.test(host)) return "समाचार / टेक प्रकाशन";
   return "अन्य वेबसाइट";
 };
 
 const getEvidenceKind = source => {
   const title = String(source.title || "").toLowerCase();
-  if (/\\bvs\\.?\\b|versus|comparison/.test(title)) return "प्रतियोगी तुलना पृष्ठ";
+  if (/\bvs\.?\b|versus|comparison/.test(title)) return "प्रतियोगी तुलना पृष्ठ";
   if (/under|below|best|top|price list|कीमत/.test(title)) return "कीमत / खरीद गाइड";
   if (/launched|launch|rolls out|featuring|review/.test(title)) return "उत्पाद लेख / समीक्षा";
   if (source.sourceType === "रिटेलर / मार्केटप्लेस") return "रिटेल कैटलॉग";
@@ -87,14 +87,14 @@ const getEvidenceKind = source => {
 };
 
 const getComparedNames = title => {
-  const parts = String(title || "").split(/\\bvs\\.?\\b|\\bversus\\b/i).map(value => value.trim()).filter(Boolean);
-  return parts.length === 2 ? parts.map(value => value.replace(/\\s*\\|.*$/, "").trim()).filter(Boolean) : [];
+  const parts = String(title || "").split(/\bvs\.?\b|\bversus\b/i).map(value => value.trim()).filter(Boolean);
+  return parts.length === 2 ? parts.map(value => value.replace(/\s*\|.*$/, "").trim()).filter(Boolean) : [];
 };
 
 const getExplicitPrices = snippet => {
   const text = String(snippet || "");
   const matches = [];
-  const regex = /(?:₹\\s*|Rs\\.?\\s*)(\\d{1,3}(?:,\\d{3})+|\\d{3,6})(?!\\d)/gi;
+  const regex = /(?:₹\s*|Rs\.?\s*)(\d{1,3}(?:,\d{3})+|\d{3,6})(?!\d)/gi;
   let match;
   while ((match = regex.exec(text)) !== null) {
     const before = text.slice(Math.max(0, match.index - 28), match.index).toLowerCase();
