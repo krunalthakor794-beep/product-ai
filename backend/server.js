@@ -327,6 +327,60 @@ const enrichSourcesWithPages = async sources => {
   return enriched;
 };
 
+const searchIndependentWeb = async (product, price) => {
+  const queries = [
+    product + " India competitors price official product",
+    product + " India price specifications review",
+    product + " India customer reviews ratings"
+  ];
+  const all = [];
+  for (const query of queries) {
+    try {
+      const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
+      const response = await fetch(endpoint, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; PRODUCT-AI/1.0)", "Accept": "text/html" },
+        signal: AbortSignal.timeout(9000)
+      });
+      if (!response.ok) continue;
+      const html = (await response.text()).slice(0, 1200000);
+      const blocks = html.split(/<div[^>]+class=["'][^"']*result[^"']*["'][^>]*>/i).slice(1);
+      for (const block of blocks) {
+        const linkMatch = block.match(/<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]+href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/i) ||
+          block.match(/<a[^>]+href=["']([^"']+)["'][^>]+class=["'][^"']*result__a[^"']*["'][^>]*>([\\s\\S]*?)<\\/a>/i);
+        if (!linkMatch) continue;
+        let url = decodeHtml(linkMatch[1]);
+        try {
+          const parsed = new URL(url, "https://duckduckgo.com");
+          const redirected = parsed.searchParams.get("uddg");
+          url = redirected ? decodeURIComponent(redirected) : parsed.toString();
+        } catch { continue; }
+        if (!isSafeResearchUrl(url)) continue;
+        const title = flattenText(linkMatch[2]);
+        const snippetMatch = block.match(/<a[^>]+class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/a>|<div[^>]+class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/div>/i);
+        const snippet = flattenText(snippetMatch?.[1] || snippetMatch?.[2] || "");
+        let hostname = "";
+        try { hostname = new URL(url).hostname.replace(/^www\\./, ""); } catch { continue; }
+        all.push({
+          title: title || url, url, domain: hostname, sourceType: getSourceType(hostname),
+          publishedDate: null, freshness: "तारीख उपलब्ध नहीं", snippet,
+          searchProvider: "DuckDuckGo HTML"
+        });
+      }
+    } catch (error) {
+      console.warn("Independent web search failed:", error.message);
+    }
+  }
+  const unique = [];
+  const seen = new Set();
+  for (const source of all) {
+    if (seen.has(source.url)) continue;
+    seen.add(source.url);
+    unique.push(source);
+    if (unique.length >= 8) break;
+  }
+  return unique;
+};
+
 // Market research is rendered from retrieved source metadata and fetched page evidence, not free-form
 // model prose. This prevents unsupported audience claims and fabricated citations.
 const buildEvidenceResearch = sources => {
@@ -518,21 +572,31 @@ Return ONLY a concise Hindi market-research addendum with these headings: **ब�
     const message = result.choices?.[0]?.message;
     const generatedMarketResearch = message?.content?.trim() || "";
     if (!generatedMarketResearch) return send(req, res, 502, { error: "Groq returned an empty response." });
-    const extractedSources = fallbackUsed ? [] : extractSearchSources(message);
+    let extractedSources = fallbackUsed ? [] : extractSearchSources(message);
+    let independentSearchUsed = false;
+    if (fallbackUsed || extractedSources.length === 0) {
+      const independentSources = await searchIndependentWeb(name, price);
+      if (independentSources.length) {
+        extractedSources = independentSources;
+        independentSearchUsed = true;
+      }
+    }
     const sources = await enrichSourcesWithPages(extractedSources);
     const marketResearch = buildEvidenceResearch(sources);
     const analysis = buildSafeReport({ name, price, cost, audience: audienceInput, hasSources: sources.length > 0 });
-    const researchNote = fallbackUsed
-      ? "इस अनुरोध में प्राथमिक वेब-सर्च मॉडल की सीमा पूरी थी। वैकल्पिक AI से प्रारंभिक विश्लेषण तैयार किया गया है; लाइव वेब स्रोत, प्रतियोगी कीमतें और फीचर इस रिपोर्ट में सत्यापित नहीं हैं।"
-      : sources.length
-        ? "वेब खोज से कुछ स्रोत मिले हैं। नीचे दिए गए स्रोतों के आधार पर बाजार संकेत देखें; यह स्थानीय ग्राहक मांग का प्रमाण नहीं है।"
-        : "इस बार खोज से उपयोगी स्रोत URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमतों या बाजार के दावों को सत्यापित नहीं माना गया है।";
+    const researchNote = independentSearchUsed
+      ? "प्राथमिक AI वेब-सर्च उपलब्ध न होने या स्रोत न लौटाने पर स्वतंत्र DuckDuckGo वेब खोज से स्रोत जुटाए गए। हर URL के मूल पेज को अलग से जाँचा गया है; कीमत/फीचर/रेटिंग केवल पेज पर मिले प्रमाण से दिखेंगे।"
+      : fallbackUsed
+        ? "इस अनुरोध में प्राथमिक वेब-सर्च मॉडल की सीमा पूरी थी। वैकल्पिक AI से प्रारंभिक विश्लेषण तैयार किया गया है; स्वतंत्र वेब खोज से भी सत्यापित URL नहीं मिले।"
+        : sources.length
+          ? "वेब खोज से कुछ स्रोत मिले हैं। नीचे दिए गए स्रोतों के आधार पर बाजार संकेत देखें; यह स्थानीय ग्राहक मांग का प्रमाण नहीं है।"
+          : "इस बार खोज से उपयोगी स्रोत URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमतों या बाजार के दावों को सत्यापित नहीं माना गया है।";
 
     return send(req, res, 200, {
       analysis,
       marketResearch,
       researchNote,
-      source: fallbackUsed ? `Groq AI (${activeModel} fallback; live web search unavailable)` : "Groq AI + Browser Search",
+      source: independentSearchUsed ? (fallbackUsed ? `Groq AI (${activeModel} fallback) + DuckDuckGo Web Search` : "Groq AI + DuckDuckGo Web Search") : fallbackUsed ? `Groq AI (${activeModel} fallback; live web search unavailable)` : "Groq AI + Browser Search",
       model: activeModel,
       fallbackUsed,
       verifiedMarketData: false,
