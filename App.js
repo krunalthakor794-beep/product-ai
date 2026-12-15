@@ -176,6 +176,10 @@ export default function App() {
                         const name = evidence.productName || evidence.pageTitle || source.title || t("उत्पाद नाम उपलब्ध नहीं", "Product name unavailable");
                         const store = sourceDomain(source);
                         const hasPrice = evidence.price !== null && evidence.price !== undefined && evidence.currency === "INR";
+                        const priceDelta = hasPrice ? Number(evidence.price) - selling : null;
+                        const pageDateLabel = evidence.pageDate
+                          ? new Date(evidence.pageDate).toLocaleDateString(hi ? "hi-IN" : "en-IN")
+                          : t("पेज की तारीख उपलब्ध नहीं", "Page date unavailable");
                         return (
                           <View key={source.url || index} style={s.competitorCard}>
                             {evidence.imageUrl ? (
@@ -186,7 +190,17 @@ export default function App() {
                             <Text style={s.competitorBrand}>{evidence.brand || t("ब्रांड पुष्टि नहीं", "Brand unverified")}</Text>
                             <Text numberOfLines={3} style={s.competitorName}>{name}</Text>
                             <Text style={s.competitorPrice}>{hasPrice ? "₹" + Number(evidence.price).toLocaleString("en-IN") : t("कीमत उपलब्ध नहीं", "Price unavailable")}</Text>
-                            <Text style={s.competitorStore}>{store}</Text>
+                            {hasPrice ? (
+                              <Text style={s.competitorPriceDelta}>
+                                {priceDelta === 0
+                                  ? t("आपकी कीमत के बराबर", "Same as your price")
+                                  : priceDelta > 0
+                                    ? t("आपकी कीमत से ₹" + priceDelta.toLocaleString("en-IN") + " महँगा", "₹" + priceDelta.toLocaleString("en-IN") + " above your price")
+                                    : t("आपकी कीमत से ₹" + Math.abs(priceDelta).toLocaleString("en-IN") + " सस्ता", "₹" + Math.abs(priceDelta).toLocaleString("en-IN") + " below your price")}
+                              </Text>
+                            ) : null}
+                            <Text style={s.competitorStore}>{store} · {sourceCategory(source)}</Text>
+                            <Text style={s.competitorMeta}>{pageDateLabel}</Text>
                             {evidence.ratingValue !== null && evidence.ratingValue !== undefined ? (
                               <Text style={s.competitorMeta}>★ {evidence.ratingValue}{evidence.ratingCount ? " · " + evidence.ratingCount.toLocaleString("en-IN") + " " + t("रेटिंग", "ratings") : ""}</Text>
                             ) : null}
@@ -297,6 +311,7 @@ const s = StyleSheet.create({
   competitorBrand: { color: "#1767D2", fontSize: 12, fontWeight: "800", marginTop: 2 },
   competitorName: { color: "#172033", fontSize: 14, fontWeight: "700", lineHeight: 19, minHeight: 38, marginTop: 3 },
   competitorPrice: { color: "#111827", fontSize: 22, fontWeight: "900", marginTop: 8 },
+  competitorPriceDelta: { color: "#1767D2", fontSize: 11, fontWeight: "800", marginTop: 3 },
   competitorStore: { color: "#475569", fontSize: 12, marginTop: 3 },
   competitorMeta: { color: "#64748B", fontSize: 10, lineHeight: 15, marginTop: 7 },
   competitorEvidence: { color: "#8491A5", fontSize: 9, marginTop: 7 },
