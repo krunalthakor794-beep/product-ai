@@ -190,8 +190,8 @@ const walkJson = (value, visit, depth = 0) => {
 const readMeta = (html, key) => {
   const escaped = key.replaceAll(".", "\\.").replaceAll(":", "\\:");
   const patterns = [
-    new RegExp('<meta[^>]+(?:property|name)=["\\']' + escaped + '["\\'][^>]+content=["\\']([^"\\']*)["\\'][^>]*>', "i"),
-    new RegExp('<meta[^>]+content=["\\']([^"\\']*)["\\'][^>]+(?:property|name)=["\\']' + escaped + '["\\'][^>]*>', "i")
+    new RegExp("<meta[^>]+(?:property|name)=['\\\"]" + escaped + "['\\\"][^>]+content=['\\\"]([^'\\\"]*)['\\\"][^>]*>", "i"),
+    new RegExp("<meta[^>]+content=['\\\"]([^'\\\"]*)['\\"][^>]+(?:property|name)=['\\\"]" + escaped + "['\\\"][^>]*>", "i")
   ];
   for (const pattern of patterns) {
     const match = html.match(pattern);
@@ -250,7 +250,7 @@ const fetchSourcePage = async source => {
       return { ...source, pageEvidence: { evidenceStatus: "skipped-unsafe-or-non-https-url" } };
     }
     const response = await fetch(url.toString(), {
-      method: "GET", redirect: "follow",
+      method: "GET", redirect: "manual",
       headers: { "User-Agent": "PRODUCT-AI-ResearchBot/1.0 (+https://product-ai-1.onrender.com)", "Accept": "text/html,application/xhtml+xml" },
       signal: AbortSignal.timeout(6500)
     });
