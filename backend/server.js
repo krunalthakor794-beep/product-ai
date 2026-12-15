@@ -25,48 +25,35 @@ const send = (req, res, status, data) => {
   res.end(JSON.stringify(data));
 };
 
-const buildSafeReport = ({ name, price, cost, audience, hasSources }) => {
-  const difference = price - cost;
-  const margin = (difference / price) * 100;
+const buildSafeReport = ({ name, price, cost, audience, productDetails, hasSources }) => {
+  const hasFinancialInputs = price !== null && cost !== null;
+  const difference = hasFinancialInputs ? price - cost : null;
+  const margin = hasFinancialInputs ? (difference / price) * 100 : null;
   const target = audience || "नहीं बताया गया";
+  const details = productDetails || "अतिरिक्त उत्पाद विवरण नहीं दिए गए";
+  const financialLines = hasFinancialInputs
+    ? ["- बिक्री मूल्य: ₹" + price, "- प्रति यूनिट लागत: ₹" + cost, "- सकल अंतर: ₹" + difference, "- सकल मार्जिन: " + margin.toFixed(2) + "%", "यह शिपिंग, विज्ञापन, कर, भुगतान-फ़ीस, रिटर्न, वारंटी और ओवरहेड से पहले की गणना है; इसे शुद्ध लाभ न मानें।"]
+    : ["- बिक्री मूल्य: " + (price === null ? "अज्ञात / उपलब्ध नहीं" : "₹" + price), "- प्रति यूनिट लागत: " + (cost === null ? "अज्ञात / उपलब्ध नहीं" : "₹" + cost), "- सकल अंतर और सकल मार्जिन: गणना नहीं की गई क्योंकि दोनों कीमतें उपलब्ध नहीं हैं।", "AI द्वारा खोजी गई खुदरा लिस्टिंग को आपकी खरीद लागत या तय बिक्री कीमत नहीं माना जाएगा।"];
   return [
-    "**वित्तीय गणना**",
-    "- बिक्री मूल्य: ₹" + price,
-    "- प्रति यूनिट लागत: ₹" + cost,
-    "- सकल अंतर: ₹" + difference,
-    "- सकल मार्जिन: " + margin.toFixed(2) + "%",
-    "यह शिपिंग, विज्ञापन, कर, भुगतान-फ़ीस, रिटर्न, वारंटी और ओवरहेड से पहले की गणना है; इसे शुद्ध लाभ न मानें।",
-    "",
-    "**उत्पाद की स्थिति**",
-    "- उत्पाद: " + name,
+    "**वित्तीय गणना**", ...financialLines, "",
+    "**उत्पाद की स्थिति**", "- उत्पाद: " + name, "- उत्पाद विवरण: " + details,
     "- आपके द्वारा दिया गया लक्षित ग्राहक: **" + target + "**",
-    "- उत्पाद की विशेषताएँ/स्पेसिफिकेशन उपलब्ध नहीं हैं। इसलिए किसी खास फीचर या गुणवत्ता का दावा नहीं किया जा रहा।",
-    "- शुरुआती परिकल्पना: उत्पाद की उपयोगिता इस बात पर निर्भर करेगी कि यह लक्षित ग्राहक की कौन-सी वास्तविक समस्या हल करता है।",
-    "",
-    "**प्रतियोगी तुलना**",
-    hasSources ? "नीचे वेब रिसर्च अनुभाग और स्रोत सूची में उपलब्ध लिंक के आधार पर ही प्रतियोगी जानकारी देखें।" : "इस अनुरोध में जाँचने योग्य स्रोत URL प्राप्त नहीं हुए; इसलिए प्रतियोगी कीमत, फीचर और बाजार दावों को सत्यापित नहीं माना जाएगा।",
-    "",
-    "**ग्राहक समीक्षा**",
-    "ग्राहक रेटिंग और समीक्षा का सार केवल तभी दिया जाएगा जब खोज में संबंधित समीक्षा पृष्ठ वास्तव में प्राप्त हुआ हो; अन्यथा समीक्षा डेटा उपलब्ध नहीं माना जाएगा।",
-    "",
+    "- वास्तविक विशेषताएँ/स्पेसिफिकेशन तभी मानें जब मूल उत्पाद पेज या सप्लायर दस्तावेज़ से पुष्टि हो।",
+    "- संभावित उपयोग-स्थल घर, दुकान, ऑफिस और गोदाम हो सकते हैं; इन्हें सत्यापित ग्राहक मांग न मानें।", "",
+    "**प्रतियोगी तुलना**", hasSources ? "नीचे समान उत्पादों और पूरे सेट की उपलब्ध स्रोत-आधारित तुलना देखें। कैमरा-only और complete-kit listings अलग रखें।" : "इस अनुरोध में जाँचने योग्य स्रोत URL प्राप्त नहीं हुए; इसलिए प्रतियोगी कीमत, फीचर और बाजार दावों को सत्यापित नहीं माना जाएगा.", "",
+    "**ग्राहक समीक्षा**", "ग्राहक रेटिंग और समीक्षा का सार केवल तभी दिया जाएगा जब खोज में संबंधित समीक्षा पृष्ठ वास्तव में प्राप्त हुआ हो; अन्यथा समीक्षा डेटा उपलब्ध नहीं माना जाएगा।", "",
     "**अवसर और जोखिम**",
-    "- **दिया गया तथ्य:** बिक्री मूल्य ₹" + price + " और प्रति यूनिट लागत ₹" + cost + " है; इनका सकल अंतर ₹" + difference + " है।",
-    "- **परिकल्पना:** यदि उत्पाद लक्षित ग्राहक की किसी महत्वपूर्ण समस्या को उचित गुणवत्ता और कीमत पर हल करता है, तो आगे परीक्षण का अवसर हो सकता है।",
-    "- **जोखिम:** स्पेसिफिकेशन, गुणवत्ता, सप्लायर शर्तें और अतिरिक्त खर्च अभी सत्यापित नहीं हैं।",
-    "",
-    "**कम-लागत सत्यापन**",
-    "1. लक्षित ग्राहकों से उनकी समस्या, मौजूदा विकल्प और खरीदने की वजह समझें।",
-    "2. उत्पाद की वास्तविक विशेषताएँ, नमूना गुणवत्ता और सप्लायर की MOQ/रिटर्न शर्तें जाँचें।",
-    "3. शिपिंग, टैक्स, पेमेंट फ़ीस, विज्ञापन, रिटर्न और वारंटी सहित पूरी लागत निकालें।",
-    "4. बड़ा स्टॉक खरीदने से पहले उपलब्ध बजट और स्वीकार्य नुकसान के अनुसार छोटा, वापस लिया जा सकने वाला परीक्षण तय करें।",
-    "",
-    "**सतर्क लॉन्च सिफारिश**",
-    "अभी बड़े ऑर्डर या लॉन्च की सिफारिश नहीं की जा सकती। पहले उत्पाद की विशेषताएँ, सप्लायर की शर्तें, पूरी लागत और लक्षित ग्राहकों की वास्तविक प्रतिक्रिया सत्यापित करें। उसके बाद ही सीमित परीक्षण पर विचार करें।",
-    "",
-    hasSources ? "यह प्रारंभिक वेब डेस्क रिसर्च है, स्थानीय ग्राहक मांग का प्रमाण नहीं; हर कीमत, फीचर और आँकड़े को मूल स्रोत पर दोबारा जाँचें।" : "इस बार जाँचने योग्य स्रोत लिंक उपलब्ध नहीं हुए; इसलिए बाजार/प्रतियोगी दावों को सत्यापित अनुसंधान न मानें।"
+    hasFinancialInputs ? "- **दिया गया तथ्य:** बिक्री मूल्य और प्रति यूनिट लागत उपयोगकर्ता द्वारा दी गई हैं; सकल अंतर ₹" + difference + " है।" : "- **दिया गया तथ्य:** खरीद और/या बिक्री कीमत उपलब्ध नहीं है; अभी लाभ का दावा नहीं किया जा सकता।",
+    "- **परिकल्पना:** घर, दुकान, ऑफिस और गोदाम संभावित उपयोग-स्थल हो सकते हैं; इन्हें सत्यापित ग्राहक मांग न मानें।",
+    "- **जोखिम:** कैमरों का मॉडल/MP, DVR चैनल, HDD वारंटी, केबल लंबाई, power supply, connectors, installation और supplier terms सत्यापित करना बाकी है。", "",
+    "**कम-लागत सत्यापन**", "1. पूरे सेट की item-wise supplier quotation लें और हर component का model लिखें।",
+    "2. competitor listings में camera count, DVR, HDD capacity, cables/accessories और warranty मिलाएँ।",
+    "3. shipping, tax, installation, payment fees, returns और warranty reserve सहित पूरी लागत निकालें。",
+    "4. संभावित घर/दुकान/ऑफिस ग्राहकों से उनकी वास्तविक जरूरत और बजट पर निष्पक्ष प्रतिक्रिया लें।", "",
+    "**सतर्क लॉन्च सिफारिश**", "खरीद लागत और बिक्री कीमत सत्यापित होने तक margin या launch recommendation तय न करें। पहले समान configuration की supplier quotation और ग्राहक प्रतिक्रिया प्राप्त करें。", "",
+    hasSources ? "यह प्रारंभिक वेब डेस्क रिसर्च है, स्थानीय ग्राहक मांग का प्रमाण नहीं; हर कीमत, फीचर और आँकड़े को मूल स्रोत पर दोबारा जाँचें।" : "इस बार जाँचने योग्य स्रोत लिंक उपलब्ध नहीं हुए; इसलिए बाजार/प्रतियोगी दावों को सत्यापित अनुसंधान न मानें。"
   ].join("\n");
 };
-
 const getSourceType = hostname => {
   const host = hostname.toLowerCase().replace(/^www\./, "");
   if (/(mi\.com|boat-lifestyle\.com|amazfit\.com|noise\.store|fireboltt\.com|samsung\.com|apple\.com|cpplusworld\.com|hikvision\.com|dahuasecurity\.com|imoulife\.com|ezviz\.com|tp-link\.com|quboworld\.com)$/.test(host)) return "आधिकारिक ब्रांड वेबसाइट";
@@ -342,22 +329,25 @@ const enrichSourcesWithPages = async sources => {
   return enriched;
 };
 
-const searchIndependentWeb = async (product, price) => {
-  const budget = Math.max(1, Number(price) || 1);
+const searchIndependentWeb = async (product, price, productDetails = "") => {
+  const budget = Number.isFinite(Number(price)) && Number(price) > 0 ? Number(price) : null;
   const normalizedProduct = String(product || "").trim();
-  const lowerProduct = normalizedProduct.toLowerCase();
+  const detailText = String(productDetails || "").trim();
+  const lowerProduct = (normalizedProduct + " " + detailText).toLowerCase();
   const isCctv = /cctv|security camera|surveillance camera|ip camera|wifi camera/.test(lowerProduct);
-  const productTerms = isCctv
-    ? ["CCTV camera", "security camera", "IP camera", "WiFi CCTV camera"]
-    : [normalizedProduct];
+  const isCctvKit = isCctv && /4\\s*(?:camera|cam)|four\\s*camera/.test(lowerProduct) && /1\\s*tb/.test(lowerProduct) && /dvr/.test(lowerProduct);
+  const productTerms = isCctvKit
+    ? ["4 camera CCTV complete kit", "4 camera DVR 1TB HDD combo", "4 camera surveillance system"]
+    : isCctv ? ["CCTV camera", "security camera", "IP camera", "WiFi CCTV camera"] : [normalizedProduct];
+  const budgetQuery = budget ? " under Rs " + budget : " India price";
   const queries = [
-    productTerms[0] + " India official brand model price specifications",
-    productTerms[1] + " India models price features",
-    "best " + productTerms[0] + " India under Rs " + budget + " price",
-    "site:amazon.in " + productTerms[0] + " model price India",
-    "site:flipkart.com " + productTerms[0] + " model price India",
-    productTerms[0] + " India alternatives competitor model price features review",
-    ...(isCctv ? ["CCTV camera site:cpplusworld.com OR site:hikvision.com/in price India"] : [])
+    productTerms[0] + " India price complete package",
+    productTerms[1] + " India price 1TB hard disk accessories",
+    productTerms[2] + " India retailer price specifications",
+    "site:amazon.in " + productTerms[0] + " 1TB DVR price India",
+    "site:flipkart.com " + productTerms[0] + " 1TB DVR price India",
+    "4 camera CCTV kit DVR 1TB HDD cable power supply India price" + budgetQuery,
+    ...(isCctv ? ["CCTV camera kit site:cpplusworld.com OR site:hikvision.com/in India"] : [])
   ];
   const all = [];
   for (const query of queries) {
@@ -403,15 +393,18 @@ const searchIndependentWeb = async (product, price) => {
     seen.add(source.url);
     unique.push(source);
   }
-  // Prefer retailer and official product pages for product-box extraction;
-  // broad category pages remain supporting sources.
+  // Rank complete CCTV kit listings above camera-only pages when the bundle is requested.
   const score = source => {
     const host = String(source.domain || "").toLowerCase();
     const title = String(source.title || "").toLowerCase();
+    const combined = title + " " + String(source.snippet || "").toLowerCase();
     let value = 0;
     if (/amazon\.in|flipkart\.com/.test(host)) value += 5;
-    if (/mi\.com|boat-lifestyle\.com|fireboltt\.com|noise\.com/.test(host)) value += 6;
-    if (/price|smartwatch|watch|model|specification/.test(title)) value += 2;
+    if (/4\s*(?:camera|cam)|four\s*camera/.test(combined)) value += 8;
+    if (/1\s*tb/.test(combined)) value += 5;
+    if (/dvr/.test(combined)) value += 3;
+    if (/kit|combo|complete|system|package/.test(combined)) value += 3;
+    if (/price|model|specification/.test(title)) value += 2;
     if (/best .*under|category|q\//.test(title + " " + source.url)) value -= 3;
     return value;
   };
@@ -518,20 +511,22 @@ const server = http.createServer(async (req, res) => {
     }
     const input = JSON.parse(raw || "{}");
     const name = String(input.product || "").trim().slice(0, 120);
-    const price = Number(input.price);
-    const cost = Number(input.cost);
+    const productDetails = String(input.productDetails || "").trim().slice(0, 500);
+    const price = input.price === null || input.price === undefined || String(input.price).trim() === "" ? null : Number(input.price);
+    const cost = input.cost === null || input.cost === undefined || String(input.cost).trim() === "" ? null : Number(input.cost);
     const audienceInput = String(input.audience ?? "").trim().slice(0, 300);
     const audience = audienceInput || "उपयोगकर्ता ने लक्षित ग्राहक नहीं बताया है";
-    if (!name || !Number.isFinite(price) || !Number.isFinite(cost) || price <= 0 || cost < 0) {
-      return send(req, res, 400, { error: "Enter a product name, valid selling price and valid cost." });
+    if (!name || (price !== null && (!Number.isFinite(price) || price <= 0)) || (cost !== null && (!Number.isFinite(cost) || cost < 0))) {
+      return send(req, res, 400, { error: "Enter a product name and leave unknown prices blank or provide valid numbers." });
     }
 
     const prompt = `You are PRODUCT AI, a careful product validation assistant for small businesses in India.
 
 USER INPUTS (use these exact values; do not say any field is unknown if provided):
 Product: ${name}
-Selling price: ₹${price}
-Unit purchase/manufacturing cost: ₹${cost}
+Product details / bundle contents: ${productDetails || "Not provided"}
+Selling price: ${price === null ? "Unknown; research competitor retail prices only" : "₹" + price}
+Unit purchase/manufacturing cost: ${cost === null ? "Unknown; do not infer from retail prices" : "₹" + cost}
 Target customer: ${audience}
 
 IMPORTANT EVIDENCE RULES:
@@ -544,7 +539,7 @@ IMPORTANT EVIDENCE RULES:
 - Do not recommend a fixed launch or pilot quantity (including 50–100 units). Only discuss quantity after knowing supplier MOQ, available test budget, and affordable downside.
 - Ask for honest and unbiased feedback. Never encourage manipulating, buying, or selectively soliciting positive/star ratings.
 
-Search the web for India-specific market context and real competing products relevant to the user's product and price range. Prefer official brand/manufacturer pages for specifications and listed prices, and credible market-research publishers for market-level trends. Search for review evidence only from identifiable retailer/review pages; do not claim reviews were checked if none were retrieved.
+Search the web for India-specific competing products relevant to the exact product configuration. If the user describes a bundle/kit, compare only listings with the same core configuration (camera count, DVR/NVR, HDD capacity, cables/accessories); separate incomplete or non-equivalent listings. If prices are unknown, search without inventing a budget. Retail listing prices are competitor retail prices, not supplier purchase costs. Never create a recommended purchase cost or selling price from retail listings. Prefer official brand/manufacturer pages and credible retailers. Search for review evidence only from identifiable retailer/review pages; do not claim reviews were checked if none were retrieved.
 
 Return ONLY a concise Hindi market-research addendum with these headings: **बाजार के संकेत**, **प्रतियोगी उत्पाद**, **ग्राहक समीक्षा के प्रमाण**, **लक्षित ग्राहक से जुड़ी परिकल्पना**. Include only claims supported by pages actually retrieved. For each competitor, state its brand/model and listed price only when explicitly shown in a retrieved page; otherwise omit the price. Do not repeat financial calculations or make a final launch recommendation. Mention when evidence is unavailable. Cite claims using the browser's citation format where available. Do not invent citations or URLs.`
 
@@ -612,15 +607,23 @@ Return ONLY a concise Hindi market-research addendum with these headings: **ब�
     let extractedSources = fallbackUsed ? [] : extractSearchSources(message);
     let independentSearchUsed = false;
     if (fallbackUsed || extractedSources.length === 0) {
-      const independentSources = await searchIndependentWeb(name, price);
+      const independentSources = await searchIndependentWeb(name, price, productDetails);
       if (independentSources.length) {
         extractedSources = independentSources;
+        independentSearchUsed = true;
+      }
+    } else if (/cctv|security camera|surveillance camera/i.test(name + " " + productDetails) && /4\\s*(?:camera|cam)|four\\s*camera/i.test(productDetails) && /1\\s*tb/i.test(productDetails)) {
+      const independentSources = await searchIndependentWeb(name, price, productDetails);
+      if (independentSources.length) {
+        const merged = [...extractedSources, ...independentSources];
+        const seenUrls = new Set();
+        extractedSources = merged.filter(source => source.url && !seenUrls.has(source.url) && seenUrls.add(source.url)).slice(0, 16);
         independentSearchUsed = true;
       }
     }
     const sources = await enrichSourcesWithPages(extractedSources);
     const marketResearch = buildEvidenceResearch(sources);
-    const analysis = buildSafeReport({ name, price, cost, audience: audienceInput, hasSources: sources.length > 0 });
+    const analysis = buildSafeReport({ name, price, cost, audience: audienceInput, productDetails, hasSources: sources.length > 0 });
     const researchNote = independentSearchUsed
       ? "प्राथमिक AI वेब-सर्च उपलब्ध न होने या स्रोत न लौटाने पर स्वतंत्र DuckDuckGo वेब खोज से स्रोत जुटाए गए। हर URL के मूल पेज को अलग से जाँचा गया है; कीमत/फीचर/रेटिंग केवल पेज पर मिले प्रमाण से दिखेंगे।"
       : fallbackUsed
