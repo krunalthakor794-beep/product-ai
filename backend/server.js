@@ -440,7 +440,7 @@ Return ONLY a concise Hindi market-research addendum with these headings: **เคฌเ
           role: "user",
           content: enableBrowserSearch
             ? prompt
-            : prompt + "\\n\\nFALLBACK MODE: Live web search is unavailable in this request. Do not claim to have searched the web, do not invent sources or competitor prices, and clearly state that live competitor evidence is unavailable. Provide only cautious general reasoning based on the user's inputs."
+            : prompt + "\n\nFALLBACK MODE: Live web search is unavailable in this request. Do not claim to have searched the web, do not invent sources or competitor prices, and clearly state that live competitor evidence is unavailable. Provide only cautious general reasoning based on the user's inputs."
         }],
         temperature: 1,
         max_completion_tokens: 1800,
@@ -508,7 +508,7 @@ Return ONLY a concise Hindi market-research addendum with these headings: **เคฌเ
       analysis,
       marketResearch,
       researchNote,
-      source: fallbackUsed ? `Groq AI + Browser Search (${activeModel} fallback)` : "Groq AI + Browser Search",
+      source: fallbackUsed ? `Groq AI (${activeModel} fallback; live web search unavailable)` : "Groq AI + Browser Search",
       model: activeModel,
       fallbackUsed,
       verifiedMarketData: false,
