@@ -95,19 +95,27 @@ export default function App() {
     }
   }
 
+  const isFourCameraKit = /4\s*(?:camera|cam)|four\s*camera/i.test(productDetails) && /1\s*tb/i.test(productDetails);
   const competitorProducts = marketSources.filter(source => {
     const evidence = source?.pageEvidence || {};
     const hasNamedProduct = Boolean(evidence.brand || evidence.productName);
     const hasVerifiedDetails = (evidence.price !== null && evidence.price !== undefined && evidence.currency === "INR")
       || (Array.isArray(evidence.features) && evidence.features.length > 0)
       || (evidence.ratingValue !== null && evidence.ratingValue !== undefined);
-    return hasNamedProduct && hasVerifiedDetails && !String(evidence.evidenceStatus || "").includes("unavailable");
+    const sourceText = [source.title, source.snippet, evidence.pageTitle, evidence.productName, evidence.description].filter(Boolean).join(" ");
+    const sameKit = /4\s*(?:camera|cam)|four\s*camera/i.test(sourceText) && /1\s*tb/i.test(sourceText) && /dvr/i.test(sourceText) && /kit|combo|set|system|package/i.test(sourceText);
+    return hasNamedProduct && hasVerifiedDetails && !String(evidence.evidenceStatus || "").includes("unavailable") && (!isFourCameraKit || sameKit);
   }).slice(0, 12);
 
-  const selling = Number(price) || 0;
-  const buying = Number(cost) || 0;
-  const profit = selling - buying;
-  const margin = selling > 0 ? ((profit / selling) * 100).toFixed(2) : "0.00";
+  const selling = price.trim() === "" ? null : Number(price);
+  const buying = cost.trim() === "" ? null : Number(cost);
+  const profit = selling !== null && buying !== null ? selling - buying : null;
+  const margin = selling !== null && buying !== null ? ((profit / selling) * 100).toFixed(2) : null;
+  const kitPriceProducts = marketSources.filter(source => {
+    const evidence = source?.pageEvidence || {};
+    const sourceText = [source.title, source.snippet, evidence.pageTitle, evidence.productName, evidence.description].filter(Boolean).join(" ");
+    return /4\s*(?:camera|cam)|four\s*camera/i.test(sourceText) && /1\s*tb/i.test(sourceText) && /dvr/i.test(sourceText) && /kit|combo|set|system|package/i.test(sourceText) && evidence.price !== null && evidence.price !== undefined && evidence.currency === "INR" && ["structured-product-data", "product-meta-data"].includes(evidence.evidenceStatus);
+  }).slice(0, 8);
 
   return (
     <SafeAreaView style={s.safe}>
@@ -171,6 +179,20 @@ export default function App() {
               <View style={s.sourcesPanel}>
                 <Text style={s.sourcesTitle}>{t("वेब मार्केट रिसर्च", "Web market research")}</Text>
                 {researchNote ? <Text style={s.disclaimer}>{researchNote}</Text> : null}
+                {kitPriceProducts.length > 0 ? (
+                  <View style={s.noCompetitors}>
+                    <Text style={s.noCompetitorsTitle}>{t("समान 4-कैमरा + DVR + 1TB HDD सेट की सूचीबद्ध कीमतें", "Listed prices for comparable 4-camera + DVR + 1TB HDD kits")}</Text>
+                    {kitPriceProducts.map((source, index) => (
+                      <TouchableOpacity key={source.url || index} onPress={() => source.url && Linking.openURL(source.url)} style={s.sourceLink}>
+                        <Text style={s.sourceText}>{source.pageEvidence.productName || source.pageEvidence.pageTitle || source.title}</Text>
+                        <Text style={s.competitorPrice}>₹{Number(source.pageEvidence.price).toLocaleString("en-IN")}</Text>
+                        <Text style={s.sourceUrl}>{sourceDomain(source)} · {source.pageEvidence.pageDate ? new Date(source.pageEvidence.pageDate).toLocaleDateString(hi ? "hi-IN" : "en-IN") : t("तारीख उपलब्ध नहीं", "Date unavailable")}</Text>
+                        <Text style={s.sourceUrl}>{t("मूल लिस्टिंग खोलें ↗", "Open original listing ↗")}</Text>
+                      </TouchableOpacity>
+                    ))}
+                    <Text style={s.disclaimer}>{t("ये खुदरा सूचीबद्ध कीमतें हैं, सप्लायर की खरीद लागत या सुझाई गई बिक्री कीमत नहीं। सेट के कैमरा मॉडल, इंस्टॉलेशन, वारंटी और accessories अलग हो सकते हैं।", "These are listed retail prices, not supplier purchase costs or recommended selling prices. Camera models, installation, warranty and accessories may differ.")}</Text>
+                  </View>
+                ) : null}
                 {competitorProducts.length > 0 ? (
                   <View style={s.competitorSection}>
                     <Text style={s.competitorHeading}>{t("मिले हुए प्रतियोगी उत्पाद", "Verified competitor products")}</Text>
