@@ -345,8 +345,8 @@ const searchIndependentWeb = async (product, price) => {
       const html = (await response.text()).slice(0, 1200000);
       const blocks = html.split(/<div[^>]+class=["'][^"']*result[^"']*["'][^>]*>/i).slice(1);
       for (const block of blocks) {
-        const linkMatch = block.match(/<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]+href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/i) ||
-          block.match(/<a[^>]+href=["']([^"']+)["'][^>]+class=["'][^"']*result__a[^"']*["'][^>]*>([\\s\\S]*?)<\\/a>/i);
+        const linkMatch = block.match(/<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i) ||
+          block.match(/<a[^>]+href=["']([^"']+)["'][^>]+class=["'][^"']*result__a[^"']*["'][^>]*>([\s\S]*?)<\/a>/i);
         if (!linkMatch) continue;
         let url = decodeHtml(linkMatch[1]);
         try {
@@ -356,10 +356,10 @@ const searchIndependentWeb = async (product, price) => {
         } catch { continue; }
         if (!isSafeResearchUrl(url)) continue;
         const title = flattenText(linkMatch[2]);
-        const snippetMatch = block.match(/<a[^>]+class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/a>|<div[^>]+class=["'][^"']*result__snippet[^"']*["'][^>]*>([\\s\\S]*?)<\\/div>/i);
+        const snippetMatch = block.match(/<a[^>]+class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/a>|<div[^>]+class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
         const snippet = flattenText(snippetMatch?.[1] || snippetMatch?.[2] || "");
         let hostname = "";
-        try { hostname = new URL(url).hostname.replace(/^www\\./, ""); } catch { continue; }
+        try { hostname = new URL(url).hostname.replace(/^www\./, ""); } catch { continue; }
         all.push({
           title: title || url, url, domain: hostname, sourceType: getSourceType(hostname),
           publishedDate: null, freshness: "तारीख उपलब्ध नहीं", snippet,
