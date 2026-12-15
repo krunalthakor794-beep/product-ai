@@ -115,7 +115,7 @@ export default function App() {
 
         <View style={s.hero}>
           <Text style={s.heroTitle}>{t("अपना अगला Winning Product खोजें", "Find Your Next Winning Product")}</Text>
-          <Text style={s.heroText}>{t("प्रोडक्ट की जानकारी डालें और AI से शुरुआती बिज़नेस विश्लेषण पाएं।", "Enter product details and get a a preliminary business analysis.")}</Text>
+          <Text style={s.heroText}>{t("प्रोडक्ट की जानकारी डालें और AI से शुरुआती बिज़नेस विश्लेषण पाएं।", "Enter product details and get a preliminary business analysis.")}</Text>
         </View>
 
         <View style={s.card}>
@@ -172,6 +172,13 @@ export default function App() {
                     <Text style={s.sourceMeta}>{t("स्रोत प्रकार: ", "Source type: ")}{sourceCategory(source)}</Text>
                     <Text style={s.sourceMeta}>{t("प्रकाशित तारीख: ", "Published date: ")}{sourceDate(source) ? sourceDate(source).toLocaleDateString(hi ? "hi-IN" : "en-IN") : t("उपलब्ध नहीं", "Unavailable")}</Text>
                     <Text style={s.sourceMeta}>{t("ताज़गी: ", "Freshness: ")}{sourceFreshness(source)}</Text>
+                    {source.pageEvidence?.brand || source.pageEvidence?.productName ? <Text style={s.sourceMeta}>{t("मूल पेज उत्पाद: ", "Product on source page: ")}{[source.pageEvidence.brand, source.pageEvidence.productName].filter(Boolean).join(" ")}</Text> : null}
+                    {source.pageEvidence?.price !== null && source.pageEvidence?.price !== undefined && source.pageEvidence?.currency === "INR" ? <Text style={s.sourceMeta}>{t("मूल पेज कीमत: ", "Page-listed price: ")}₹{Number(source.pageEvidence.price).toLocaleString("en-IN")}</Text> : null}
+                    {Array.isArray(source.pageEvidence?.features) && source.pageEvidence.features.length > 0 ? <Text style={s.sourceMeta}>{t("पेज पर दिए फीचर: ", "Features stated on page: ")}{source.pageEvidence.features.join(" · ")}</Text> : null}
+                    {source.pageEvidence?.description ? <Text style={s.sourceMeta}>{t("पेज विवरण: ", "Page description: ")}{source.pageEvidence.description}</Text> : null}
+                    {source.pageEvidence?.availability ? <Text style={s.sourceMeta}>{t("उपलब्धता संकेत: ", "Availability signal: ")}{source.pageEvidence.availability}</Text> : null}
+                    <Text style={s.sourceMeta}>{t("मूल पेज प्रमाण: ", "Page evidence: ")}{source.pageEvidence?.evidenceStatus === "structured-product-data" ? t("Product डेटा मिला", "Product data found") : source.pageEvidence?.evidenceStatus === "page-metadata-only" ? t("केवल पेज मेटाडेटा", "Page metadata only") : source.pageEvidence?.evidenceStatus || t("जाँच नहीं हुई", "Not checked")}</Text>
+                    {source.pageEvidence?.pageDate ? <Text style={s.sourceMeta}>{t("पेज पर तारीख: ", "Page date: ")}{new Date(source.pageEvidence.pageDate).toLocaleDateString(hi ? "hi-IN" : "en-IN")}</Text> : null}
                   </TouchableOpacity>
                 ))}
               </View>
