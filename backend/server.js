@@ -395,7 +395,7 @@ const buildEvidenceResearch = sources => {
   ].join("\n");
   const lines = [
     "**प्रतियोगी तुलना — मूल पेज से उपलब्ध प्रमाण**",
-    "नीचे कीमत/फीचर तभी दिखते हैं जब मूल वेब पेज पर Product structured data में मिले हों। Search snippet, पेज का शीर्षक या अनुमान किसी कीमत/फीचर का प्रमाण नहीं है।",
+    "कीमत तभी दिखाई जाती है जब मूल पेज पर Product structured data या स्पष्ट product-price metadata मिले और मुद्रा INR हो। Search snippet, पेज का शीर्षक या अनुमान किसी कीमत/फीचर का प्रमाण नहीं है।",
     "समान श्रेणी के उत्पादों को बाजार विकल्प कहा गया है; इन्हें आपके उत्पाद का समान मॉडल नहीं माना गया है।", ""
   ];
   const candidates = sources.filter(source => {
@@ -412,8 +412,8 @@ const buildEvidenceResearch = sources => {
     if (evidence.brand || evidence.productName) lines.push("- उत्पाद: " + [evidence.brand, evidence.productName].filter(Boolean).join(" "));
     else if (names.length) lines.push("- तुलना शीर्षक में मॉडल: " + names.join(" बनाम "));
     else lines.push("- उत्पाद मॉडल: मूल पेज से पुष्टि नहीं हुई");
-    if (evidence.price !== null && evidence.price !== undefined && evidence.currency === "INR") {
-      lines.push("- मूल पेज पर सूचीबद्ध कीमत: ₹" + Number(evidence.price).toLocaleString("en-IN") + " (Product structured data)");
+    if (evidence.price !== null && evidence.price !== undefined && evidence.currency === "INR" && ["structured-product-data", "product-meta-data"].includes(evidence.evidenceStatus)) {
+      lines.push("- मूल पेज पर सूचीबद्ध कीमत: ₹" + Number(evidence.price).toLocaleString("en-IN") + (structured ? " (Product structured data)" : " (Product price metadata; JSON-LD पुष्टि उपलब्ध नहीं)"));
     } else lines.push("- मूल पेज से कीमत: उपलब्ध नहीं");
     if (evidence.features?.length) lines.push("- स्पष्ट फीचर/विशेषताएँ: " + evidence.features.join("; "));
     else if (evidence.description) lines.push("- पेज विवरण: " + evidence.description);
@@ -434,7 +434,7 @@ const buildEvidenceResearch = sources => {
   });
   const explicitPrices = sources.flatMap(source => {
     const e = source.pageEvidence || {};
-    return e.evidenceStatus === "structured-product-data" && e.price !== null && e.currency === "INR"
+    return ["structured-product-data", "product-meta-data"].includes(e.evidenceStatus) && e.price !== null && e.currency === "INR"
       ? [{ price: e.price, title: e.productName || e.pageTitle || source.title, url: source.url, type: source.sourceType }]
       : [];
   });
