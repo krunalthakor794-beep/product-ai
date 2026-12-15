@@ -253,6 +253,16 @@ const extractProductPageEvidence = html => {
   const description = flattenText(first(product?.description, meta("description"), meta("og:description")) || "");
   const title = flattenText(first(product?.name, meta("og:title"), meta("twitter:title"),
     (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1], "") || "");
+  const imageValue = product?.image;
+  const imageFromProduct = Array.isArray(imageValue) ? imageValue[0] : imageValue;
+  const imageUrlRaw = first(typeof imageFromProduct === "string" ? imageFromProduct : imageFromProduct?.url,
+    meta("og:image"), meta("twitter:image"));
+  let imageUrl = null;
+  try {
+    const parsedImageUrl = imageUrlRaw ? new URL(String(imageUrlRaw), "https://example.com") : null;
+    if (parsedImageUrl && ["http:", "https:"].includes(parsedImageUrl.protocol) && parsedImageUrl.hostname !== "example.com") imageUrl = parsedImageUrl.toString();
+  } catch {}
+
   const productName = first(product?.name, meta("product:name"), meta("og:product:name"), meta("twitter:title"));
   const dateValue = first(product?.dateModified, product?.datePublished, dates[0],
     meta("article:modified_time"), meta("article:published_time"), meta("datePublished"));
@@ -266,7 +276,7 @@ const extractProductPageEvidence = html => {
     pageTitle: title || null, productName: productName ? String(productName).slice(0, 180) : null,
     brand: brand ? String(brand).slice(0, 100) : null, price, currency,
     availability: first(offer?.availability, meta("product:availability")),
-    description: description || null, features: properties,
+    description: description || null, imageUrl, features: properties,
     ratingValue, ratingCount, reviewEvidence, pageDate: date, evidenceStatus
   };
 };
