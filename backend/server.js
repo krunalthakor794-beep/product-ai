@@ -234,7 +234,21 @@ const extractProductPageEvidence = html => {
         const name = item?.name || item?.propertyID;
         const value = item?.value;
         return name && value !== undefined ? String(name) + ": " + String(value) : "";
-      }).filter(Boolean).slice(0, 8) : [];
+      }).filter(Boolean).slice(0, 10) : [];
+  const aggregate = product?.aggregateRating || null;
+  const ratingValue = aggregate?.ratingValue !== undefined && Number.isFinite(Number(aggregate.ratingValue))
+    ? Number(aggregate.ratingValue) : null;
+  const ratingCountRaw = aggregate?.ratingCount ?? aggregate?.reviewCount ?? null;
+  const ratingCount = ratingCountRaw !== null && Number.isFinite(Number(ratingCountRaw))
+    ? Number(ratingCountRaw) : null;
+  const reviewItems = Array.isArray(product?.review) ? product.review : product?.review ? [product.review] : [];
+  const reviewEvidence = reviewItems.slice(0, 3).map(review => ({
+    title: flattenText(review?.name || ""),
+    body: flattenText(review?.reviewBody || ""),
+    rating: review?.reviewRating?.ratingValue !== undefined && Number.isFinite(Number(review.reviewRating.ratingValue))
+      ? Number(review.reviewRating.ratingValue) : null,
+    date: review?.datePublished || null
+  })).filter(review => review.title || review.body || review.rating !== null);
   const description = flattenText(product?.description || readMeta(html, "description") || readMeta(html, "og:description"));
   const title = flattenText(product?.name || readMeta(html, "og:title") || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "");
   const productName = product?.name || readMeta(html, "product:name") || null;
@@ -247,7 +261,8 @@ const extractProductPageEvidence = html => {
     pageTitle: title || null, productName: productName ? String(productName).slice(0, 180) : null,
     brand: brand ? String(brand).slice(0, 100) : null, price, currency,
     availability: offer?.availability ? String(offer.availability).split("/").pop() : null,
-    description: description || null, features: properties, pageDate: date,
+    description: description || null, features: properties,
+    ratingValue, ratingCount, reviewEvidence, pageDate: date,
     evidenceStatus: product ? "structured-product-data" : (hasProductEvidence ? "product-meta-data" : (title || description ? "page-metadata-only" : "page-content-unavailable"))
   };
 };
@@ -346,6 +361,15 @@ const buildEvidenceResearch = sources => {
     else if (evidence.description) lines.push("- पेज विवरण: " + evidence.description);
     else lines.push("- फीचर: उपलब्ध नहीं; अनुमान नहीं लगाया गया");
     if (evidence.availability) lines.push("- उपलब्धता संकेत: " + evidence.availability);
+    if (evidence.ratingValue !== null && evidence.ratingValue !== undefined) {
+      lines.push("- मूल पेज की aggregate rating: " + evidence.ratingValue +
+        (evidence.ratingCount !== null && evidence.ratingCount !== undefined ? " / " + (evidence.ratingCount || "अज्ञात") + " रेटिंग/रिव्यू" : " (कुल संख्या उपलब्ध नहीं)"));
+    } else lines.push("- रेटिंग/रिव्यू संख्या: मूल पेज के structured data में उपलब्ध नहीं");
+    if (evidence.reviewEvidence?.length) {
+      lines.push("- मूल पेज पर उपलब्ध review evidence: " + evidence.reviewEvidence.map(review =>
+        [review.title, review.body, review.rating !== null ? "रेटिंग " + review.rating : ""].filter(Boolean).join(" — ")
+      ).filter(Boolean).join(" | "));
+    }
     lines.push("- प्रमाण स्थिति: " + (structured ? "मूल पेज पर Product structured data मिला" : evidence.evidenceStatus === "product-meta-data" ? "मूल पेज के product metadata से कुछ जानकारी मिली" : "केवल पेज मेटाडेटा मिला; कीमत/फीचर सत्यापित नहीं"));
     lines.push("- पेज पर तारीख: " + (evidence.pageDate ? new Date(evidence.pageDate).toLocaleDateString("en-IN", { timeZone: "UTC" }) : "उपलब्ध नहीं"));
     lines.push("- मूल URL: " + (evidence.finalUrl || source.url), "");
@@ -380,7 +404,7 @@ const buildEvidenceResearch = sources => {
   lines.push("", "**लक्षित ग्राहक के बारे में सीमा**",
     "सामान्य वेब उत्पाद पेज College student की खरीद-इच्छा, पसंद या मांग सिद्ध नहीं करते। इसके लिए उसी ग्राहक वर्ग से निष्पक्ष प्रतिक्रिया या सीधे उसी वर्ग पर किया गया अध्ययन चाहिए।",
     "", "**ग्राहक समीक्षा के बारे में सीमा**",
-    "रेटिंग/रिव्यू तभी दिखेंगे जब उसी उत्पाद के मूल पेज पर स्पष्ट aggregate review data मिले; इस संस्करण में reviews का सार नहीं गढ़ा जाएगा।");
+    "रेटिंग और समीक्षा केवल उसी उत्पाद के मूल पेज के structured aggregateRating/review डेटा से दिखाई गई हैं। यह सीमित पेज-स्तरीय प्रमाण है; इसे सभी खरीदारों की राय या स्वतंत्र गुणवत्ता परीक्षण न मानें। जहां डेटा नहीं मिला, वहां रेटिंग/रिव्यू उपलब्ध नहीं बताए गए हैं।");
   return lines.join("\n");
 };
 
