@@ -35,7 +35,7 @@ const sourceFreshness = source => {
 
 export default function App() {
   const [language, setLanguage] = useState("hi");
-  const [product, setProduct] = useState("");
+  const [product, setProduct] = useState("CCTV Camera");
   const [price, setPrice] = useState("");
   const [cost, setCost] = useState("");
   const [audience, setAudience] = useState("");
@@ -129,7 +129,7 @@ export default function App() {
 
         <View style={s.card}>
           <Text style={s.label}>{t("प्रोडक्ट का नाम", "Product name")}</Text>
-          <TextInput value={product} onChangeText={setProduct} placeholder={t("जैसे: स्मार्ट वॉच", "e.g. Smart watch")} style={s.input} />
+          <TextInput value={product} onChangeText={setProduct} placeholder={t("जैसे: CCTV Camera", "e.g. CCTV Camera")} style={s.input} />
           <Text style={s.label}>{t("बेचने की कीमत (₹)", "Selling price (₹)")}</Text>
           <TextInput value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="999" style={s.input} />
           <Text style={s.label}>{t("खरीद / बनाने की लागत (₹)", "Buying / production cost (₹)")}</Text>
@@ -185,7 +185,7 @@ export default function App() {
                             {evidence.imageUrl ? (
                               <Image source={{ uri: evidence.imageUrl }} style={s.competitorImage} resizeMode="contain" />
                             ) : (
-                              <View style={s.competitorImagePlaceholder}><Text style={s.placeholderIcon}>⌚</Text><Text style={s.placeholderText}>{t("फोटो उपलब्ध नहीं", "Image unavailable")}</Text></View>
+                              <View style={s.competitorImagePlaceholder}><Text style={s.placeholderIcon}>📷</Text><Text style={s.placeholderText}>{t("फोटो उपलब्ध नहीं", "Image unavailable")}</Text></View>
                             )}
                             <Text style={s.competitorBrand}>{evidence.brand || t("ब्रांड पुष्टि नहीं", "Brand unverified")}</Text>
                             <Text numberOfLines={3} style={s.competitorName}>{name}</Text>
