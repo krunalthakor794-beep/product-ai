@@ -351,16 +351,13 @@ const searchIndependentWeb = async (product, price) => {
     ? ["CCTV camera", "security camera", "IP camera", "WiFi CCTV camera"]
     : [normalizedProduct];
   const queries = [
-    ...productTerms.map(term => term + " India official brand model price specifications"),
-    ...productTerms.slice(0, 2).map(term => "best " + term + " models India under Rs " + budget + " price"),
-    ...productTerms.slice(0, 2).map(term => "site:amazon.in " + term + " model price India"),
-    ...productTerms.slice(0, 2).map(term => "site:flipkart.com " + term + " model price India"),
-    ...productTerms.slice(0, 2).map(term => term + " India alternatives competitor model price features review"),
-    ...(isCctv ? [
-      "site:cpplusworld.com CCTV camera price India",
-      "site:hikvision.com/in CCTV camera India product",
-      "site:mi.com/in security camera price India"
-    ] : [])
+    productTerms[0] + " India official brand model price specifications",
+    productTerms[1] + " India models price features",
+    "best " + productTerms[0] + " India under Rs " + budget + " price",
+    "site:amazon.in " + productTerms[0] + " model price India",
+    "site:flipkart.com " + productTerms[0] + " model price India",
+    productTerms[0] + " India alternatives competitor model price features review",
+    ...(isCctv ? ["CCTV camera site:cpplusworld.com OR site:hikvision.com/in price India"] : [])
   ];
   const all = [];
   for (const query of queries) {
