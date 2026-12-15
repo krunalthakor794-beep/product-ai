@@ -103,7 +103,7 @@ const extractSearchSources = message => {
       return;
     }
     if (node.url_citation && typeof node.url_citation === "object") candidates.push(node.url_citation);
-    else if (typeof node.url === "string" && /^https?:\\/\\//i.test(node.url) &&
+    else if (typeof node.url === "string" && /^https?:\/\//i.test(node.url) &&
       (node.title || node.name || node.snippet || node.cited_text || node.content || node.description)) candidates.push(node);
     for (const value of Object.values(node)) walk(value, depth + 1);
   };
@@ -149,7 +149,7 @@ const buildEvidenceResearch = sources => {
     "**स्रोत सत्यापन उपलब्ध नहीं**",
     "इस अनुरोध में ब्राउज़र से सत्यापित URL प्राप्त नहीं हुए। इसलिए प्रतियोगी कीमत, फीचर, रेटिंग, समीक्षा या बाजार मांग के दावे नहीं दिखाए जा रहे हैं।",
     "लक्षित ग्राहक की मांग जानने के लिए सीधे उसी ग्राहक वर्ग से निष्पक्ष प्रतिक्रिया लेना आवश्यक है।"
-  ].join("\\n");
+  ].join("\n");
   const lines = [
     "**प्राप्त वेब स्रोत**",
     "नीचे केवल इस अनुरोध में मिले स्रोतों का रिकॉर्ड है। शीर्षक या Snippet अपने-आप किसी दावे, कीमत, फीचर या ग्राहक मांग का प्रमाण नहीं है; मूल पेज खोलकर जानकारी जाँचें।",
@@ -173,7 +173,7 @@ const buildEvidenceResearch = sources => {
   lines.push("");
   lines.push("**प्रतियोगी कीमत और फीचर**");
   lines.push("इस रिपोर्ट में कोई कीमत या फीचर स्वतः प्रमाणित नहीं माना गया है। इन्हें तभी दर्ज करें जब ऊपर दिए गए मूल स्रोत पेज पर उसी मॉडल के साथ स्पष्ट रूप से दिखें।");
-  return lines.join("\\n");
+  return lines.join("\n");
 };
 
 const server = http.createServer(async (req, res) => {
