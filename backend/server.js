@@ -342,11 +342,13 @@ const enrichSourcesWithPages = async sources => {
 };
 
 const searchIndependentWeb = async (product, price) => {
+  const budget = Math.max(1, Number(price) || 1);
   const queries = [
-    product + " India official brand product price specifications",
-    product + " India alternatives under Rs " + price + " competitor models price",
-    product + " India retailer product listing price ratings reviews",
-    product + " India comparison review competing models"
+    product + " India official brand model price specifications",
+    "best " + product + " models India under Rs " + budget + " price",
+    "site:amazon.in " + product + " smartwatch model price India",
+    "site:flipkart.com " + product + " model smartwatch price India",
+    product + " India alternatives competitor model price features review"
   ];
   const all = [];
   for (const query of queries) {
@@ -391,9 +393,20 @@ const searchIndependentWeb = async (product, price) => {
     if (seen.has(source.url)) continue;
     seen.add(source.url);
     unique.push(source);
-    if (unique.length >= 8) break;
   }
-  return unique;
+  // Prefer retailer and official product pages for product-box extraction;
+  // broad category pages remain supporting sources.
+  const score = source => {
+    const host = String(source.domain || "").toLowerCase();
+    const title = String(source.title || "").toLowerCase();
+    let value = 0;
+    if (/amazon\\.in|flipkart\\.com/.test(host)) value += 5;
+    if (/mi\\.com|boat-lifestyle\\.com|fireboltt\\.com|noise\\.com/.test(host)) value += 6;
+    if (/price|smartwatch|watch|model|specification/.test(title)) value += 2;
+    if (/best .*under|category|q\\//.test(title + " " + source.url)) value -= 3;
+    return value;
+  };
+  return unique.sort((a, b) => score(b) - score(a)).slice(0, 12);
 };
 
 // Market research is rendered from retrieved source metadata and fetched page evidence, not free-form
