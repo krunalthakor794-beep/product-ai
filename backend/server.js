@@ -263,7 +263,8 @@ const extractProductPageEvidence = html => {
     if (parsedImageUrl && ["http:", "https:"].includes(parsedImageUrl.protocol) && parsedImageUrl.hostname !== "example.com") imageUrl = parsedImageUrl.toString();
   } catch {}
 
-  const productName = first(product?.name, meta("product:name"), meta("og:product:name"), meta("twitter:title"));
+  // Do not mistake an article headline or publisher name for the product model.
+  const productName = first(product?.name, meta("product:name"), meta("og:product:name"), meta("product:retailer_item_id"));
   const dateValue = first(product?.dateModified, product?.datePublished, dates[0],
     meta("article:modified_time"), meta("article:published_time"), meta("datePublished"));
   const parsedDate = dateValue ? new Date(dateValue) : null;
@@ -343,12 +344,23 @@ const enrichSourcesWithPages = async sources => {
 
 const searchIndependentWeb = async (product, price) => {
   const budget = Math.max(1, Number(price) || 1);
+  const normalizedProduct = String(product || "").trim();
+  const lowerProduct = normalizedProduct.toLowerCase();
+  const isCctv = /cctv|security camera|surveillance camera|ip camera|wifi camera/.test(lowerProduct);
+  const productTerms = isCctv
+    ? ["CCTV camera", "security camera", "IP camera", "WiFi CCTV camera"]
+    : [normalizedProduct];
   const queries = [
-    product + " India official brand model price specifications",
-    "best " + product + " models India under Rs " + budget + " price",
-    "site:amazon.in " + product + " smartwatch model price India",
-    "site:flipkart.com " + product + " model smartwatch price India",
-    product + " India alternatives competitor model price features review"
+    ...productTerms.map(term => term + " India official brand model price specifications"),
+    ...productTerms.slice(0, 2).map(term => "best " + term + " models India under Rs " + budget + " price"),
+    ...productTerms.slice(0, 2).map(term => "site:amazon.in " + term + " model price India"),
+    ...productTerms.slice(0, 2).map(term => "site:flipkart.com " + term + " model price India"),
+    ...productTerms.slice(0, 2).map(term => term + " India alternatives competitor model price features review"),
+    ...(isCctv ? [
+      "site:cpplusworld.com CCTV camera price India",
+      "site: hikvision.com/in CCTV camera India product",
+      "site:mi.com/in security camera price India"
+    ] : [])
   ];
   const all = [];
   for (const query of queries) {
@@ -527,7 +539,7 @@ Target customer: ${audience}
 
 IMPORTANT EVIDENCE RULES:
 - Never invent product specifications, screen size, sensors, materials, warranty, features, brands, competitor models, prices, ratings, review counts, review themes, demand, sales, market size, survey results, or citations.
-- The user has NOT supplied the product's specifications. Do not assume that every product named "smart watch" has AMOLED, SpO2, Bluetooth calling, IP rating, sports modes, or any other feature. Say specifications were not provided and ask the user to add them if needed.
+- The user has NOT supplied the product's specifications. Do not assume features from the product category. For CCTV/security cameras, do not assume resolution, night vision, motion detection, two-way audio, Wi-Fi, storage, weatherproofing, app support, or warranty. Say specifications were not provided and ask the user to add them if needed.
 - Use only the actual Browser Search results retrieved during this request. The server will pass retrieved page titles, URLs, snippets, and available publication dates to the app. Never guess or infer a publication date; if no date is supplied, say date is unavailable. Never invent a source, URL, price, specification, rating, review, market share, or demand claim.
 - Never fabricate citation markers such as [1], 【1†L7-L9】, page lines, source names, or URLs. A model-generated citation-looking string is not evidence. Do not emit numbered or line-based citation markers. Only refer to claims whose exact supporting page URL is present in retrieved browser source metadata.
 - Clearly distinguish sourced facts from hypotheses. Do not describe general assumptions as growing demand or market opportunity facts. National shipment figures, broad trends, or generic reviews do NOT prove demand or preferences among college students. Never infer audience-specific preferences or demand unless a retrieved source directly studies that audience and product category.
